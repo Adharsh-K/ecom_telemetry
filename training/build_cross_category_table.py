@@ -8,12 +8,13 @@ import tempfile
 import zlib
 import math
 import shutil
+import subprocess
 import multiprocessing as mp
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from bisect import bisect_left, bisect_right, insort
 from collections import defaultdict
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Set, Tuple
+from typing import Dict, Iterable, Iterator, List, Optional, Set, Tuple
 
 import pandas as pd
 
@@ -144,6 +145,67 @@ def _chunk_limit(chunk: pd.DataFrame, remaining: Optional[int]) -> Tuple[pd.Data
         chunk = chunk.iloc[:remaining].copy()
     remaining -= len(chunk)
     return chunk, remaining
+
+
+def _gpu_preflight(gpu_device: int) -> None:
+    try:
+        import cupy as cp
+        import cudf  # noqa: F401
+    except Exception as exc:  # pragma: no cover - environment specific
+        raise RuntimeError(
+            "GPU engine requires `cupy` and `cudf` in this Python environment. "
+            "Install RAPIDS-compatible packages and retry."
+        ) from exc
+
+    try:
+        device_count = int(cp.cuda.runtime.getDeviceCount())
+    except Exception as exc:  # pragma: no cover - environment specific
+        raise RuntimeError(
+            "CUDA runtime is not available to CuPy on this host. "
+            "Check NVIDIA driver installation and device visibility."
+        ) from exc
+    if device_count <= 0:
+        raise RuntimeError("No CUDA GPU detected by CuPy.")
+    if gpu_device < 0 or gpu_device >= device_count:
+        raise RuntimeError(f"Requested --gpu-device={gpu_device}, but only {device_count} device(s) are visible.")
+
+    try:
+        cp.cuda.Device(gpu_device).use()
+    except Exception as exc:  # pragma: no cover - environment specific
+        raise RuntimeError(f"Unable to select CUDA device {gpu_device}.") from exc
+    props = cp.cuda.runtime.getDeviceProperties(gpu_device)
+    name = props["name"].decode("utf-8") if isinstance(props["name"], (bytes, bytearray)) else str(props["name"])
+    total_mem = int(props["totalGlobalMem"])
+    print(f"GPU preflight OK: device {gpu_device} -> {name}, VRAM = {total_mem / (1024**3):.2f} GiB")
+
+    smi = subprocess.run(["nvidia-smi"], capture_output=True, text=True)
+    if smi.returncode != 0:
+        raise RuntimeError(
+            "nvidia-smi failed; CUDA runtime is likely unhealthy on this host.\n"
+            + (smi.stderr.strip() or smi.stdout.strip())
+        )
+
+
+def _iter_user_chunks(events: pd.DataFrame, max_rows: int) -> Iterator[pd.DataFrame]:
+    if events.empty:
+        return
+    if max_rows <= 0:
+        yield events
+        return
+
+    current_groups: List[pd.DataFrame] = []
+    current_rows = 0
+    for (_, _), user_events in events.groupby(["source_dataset", "user_id"], sort=False):
+        group_rows = len(user_events)
+        if current_groups and current_rows + group_rows > max_rows:
+            yield pd.concat(current_groups, ignore_index=True)
+            current_groups = []
+            current_rows = 0
+        current_groups.append(user_events)
+        current_rows += group_rows
+
+    if current_groups:
+        yield pd.concat(current_groups, ignore_index=True)
 
 
 def _user_bucket(source_dataset: str, user_id: str, num_buckets: int) -> int:
@@ -395,6 +457,47 @@ def _sessionize_and_index_bucket(events: pd.DataFrame) -> pd.DataFrame:
     return events
 
 
+def _sessionize_and_index_bucket_gpu(events: pd.DataFrame, gpu_device: int) -> pd.DataFrame:
+    import cupy as cp
+    import cudf
+
+    if events.empty:
+        return events.assign(event_index=pd.Series(dtype="int64"))
+
+    cp.cuda.Device(gpu_device).use()
+
+    cpu_events = events.copy()
+    cpu_events["event_ts"] = pd.to_datetime(cpu_events["event_ts"], utc=True, errors="coerce").dt.tz_localize(None)
+    cpu_events = cpu_events.dropna(subset=["event_ts", "user_id"])
+    if cpu_events.empty:
+        return cpu_events.assign(event_index=pd.Series(dtype="int64"))
+
+    if hasattr(cudf.DataFrame, "from_pandas"):
+        gdf = cudf.DataFrame.from_pandas(cpu_events)
+    else:
+        gdf = cudf.from_pandas(cpu_events)
+    gdf = gdf.sort_values(["source_dataset", "user_id", "event_ts", "ingest_order"]).reset_index(drop=True)
+
+    rr_mask = gdf["source_dataset"] == "retailrocket"
+    if int(rr_mask.astype("int32").sum()) > 0:
+        rr = gdf.loc[rr_mask, ["user_id", "event_ts"]].copy(deep=True)
+        gaps = rr.groupby("user_id")["event_ts"].diff().dt.total_seconds()
+        is_new_session = gaps.isna() | (gaps > 1800.0)
+        rr["session_num"] = is_new_session.astype("int32").groupby(rr["user_id"]).cumsum()
+        rr["session_id"] = rr["user_id"].astype("str") + "_rr_" + rr["session_num"].astype("str")
+        gdf.loc[rr_mask, "session_id"] = rr["session_id"]
+
+    gdf = gdf.dropna(subset=["session_id"])
+    gdf["session_id"] = gdf["session_id"].astype("str")
+    gdf = gdf.sort_values(["source_dataset", "user_id", "session_id", "event_ts", "ingest_order"]).reset_index(drop=True)
+    gdf["event_index"] = gdf.groupby(["source_dataset", "user_id", "session_id"]).cumcount()
+    gdf = gdf.sort_values(["source_dataset", "user_id", "event_ts", "session_id", "event_index"]).reset_index(drop=True)
+
+    out = gdf.to_pandas()
+    out["event_ts"] = pd.to_datetime(out["event_ts"], utc=False, errors="coerce")
+    return out
+
+
 def _new_user_state() -> Dict[str, object]:
     return {
         "product_view_counts": defaultdict(int),
@@ -526,6 +629,9 @@ def compute_features_batched(
     events: pd.DataFrame,
     batch_size: int = 5000,
     verbose: bool = True,
+    row_policy: str = "all",
+    sample_view_stride: int = 20,
+    fast_mode: bool = False,
 ) -> Iterable[pd.DataFrame]:
     """Yield SCHEMA_COLUMNS DataFrames in batches of `batch_size` sessions."""
     if events.empty:
@@ -537,6 +643,7 @@ def compute_features_batched(
     grouped = events.groupby(["source_dataset", "user_id", "session_id"], sort=False)
     user_states: Dict[Tuple[str, str], Dict[str, object]] = defaultdict(_new_user_state)
     batch_snapshots: List[pd.DataFrame] = []
+    sample_view_stride = max(int(sample_view_stride), 1)
 
     total_sessions = grouped.ngroups
     if verbose:
@@ -564,6 +671,8 @@ def compute_features_batched(
         target_view_counts = defaultdict(int)
         target_cart_counts = defaultdict(int)
         category_event_counts = defaultdict(int)
+        category_event_total = 0
+        category_count_log_sum = 0.0
         category_view_counts = defaultdict(int)
         category_switch_counts = defaultdict(int)
         similar_clicks = defaultdict(int)
@@ -605,46 +714,47 @@ def compute_features_batched(
                 sec_since_last_event = 0.0
             else:
                 sec_since_last_event = max((ts - timestamps[i - 1]).total_seconds(), 0.0)
-                idle_capped_seconds += min(sec_since_last_event, 30.0)
-                if sec_since_last_event > 120.0:
-                    pagehide_count += 1
-                if product_id == product_ids[i - 1] and sec_since_last_event <= 2.0:
-                    repeated_click_same_element_count += 1
-                    if event_type == event_types[i - 1] and sec_since_last_event <= 1.0:
-                        rage_event_count += 1
-                prev_category = category_ids[i - 1]
-                if (
-                    prev_category is not None
-                    and category_id is not None
-                    and prev_category == category_id
-                    and product_ids[i - 1] != product_id
-                ):
-                    similar_clicks[category_id] += 1
-                    similar_dwell_ms[category_id] += min(sec_since_last_event * 1000.0, 120000.0)
-                if product_id == product_ids[i - 1] and 5.0 <= sec_since_last_event <= 180.0:
-                    review_dwell_ms_total += sec_since_last_event * 1000.0
-                if i >= 2:
-                    prev2_category = category_ids[i - 2]
-                    sec_two_hop = max((ts - timestamps[i - 2]).total_seconds(), 0.0)
+                if not fast_mode:
+                    idle_capped_seconds += min(sec_since_last_event, 30.0)
+                    if sec_since_last_event > 120.0:
+                        pagehide_count += 1
+                    if product_id == product_ids[i - 1] and sec_since_last_event <= 2.0:
+                        repeated_click_same_element_count += 1
+                        if event_type == event_types[i - 1] and sec_since_last_event <= 1.0:
+                            rage_event_count += 1
+                    prev_category = category_ids[i - 1]
                     if (
-                        prev2_category is not None
-                        and category_id is not None
-                        and category_id == prev_category == prev2_category
-                        and product_id == product_ids[i - 2]
-                        and product_ids[i - 1] != product_id
-                        and sec_since_last_event <= 20.0
-                        and sec_two_hop <= 30.0
-                    ):
-                        compare_opens += 1
-                        opened_new_tab_count += 1
-                    elif (
                         prev_category is not None
                         and category_id is not None
-                        and category_id == prev_category
-                        and product_id != product_ids[i - 1]
-                        and sec_since_last_event <= 2.0
+                        and prev_category == category_id
+                        and product_ids[i - 1] != product_id
                     ):
-                        opened_new_tab_count += 1
+                        similar_clicks[category_id] += 1
+                        similar_dwell_ms[category_id] += min(sec_since_last_event * 1000.0, 120000.0)
+                    if product_id == product_ids[i - 1] and 5.0 <= sec_since_last_event <= 180.0:
+                        review_dwell_ms_total += sec_since_last_event * 1000.0
+                    if i >= 2:
+                        prev2_category = category_ids[i - 2]
+                        sec_two_hop = max((ts - timestamps[i - 2]).total_seconds(), 0.0)
+                        if (
+                            prev2_category is not None
+                            and category_id is not None
+                            and category_id == prev_category == prev2_category
+                            and product_id == product_ids[i - 2]
+                            and product_ids[i - 1] != product_id
+                            and sec_since_last_event <= 20.0
+                            and sec_two_hop <= 30.0
+                        ):
+                            compare_opens += 1
+                            opened_new_tab_count += 1
+                        elif (
+                            prev_category is not None
+                            and category_id is not None
+                            and category_id == prev_category
+                            and product_id != product_ids[i - 1]
+                            and sec_since_last_event <= 2.0
+                        ):
+                            opened_new_tab_count += 1
 
             while ts_sec[i] - ts_sec[left_30] > 30.0:
                 left_30 += 1
@@ -667,10 +777,11 @@ def compute_features_batched(
                     price_f = float(price)
                     view_price_sum += price_f
                     view_price_count += 1
-                    insort(viewed_prices_sorted, price_f)
                     if pd.isna(view_price_max) or price_f > view_price_max:
                         view_price_max = price_f
-                    if view_price_count >= 4:
+                    if not fast_mode:
+                        insort(viewed_prices_sorted, price_f)
+                    if not fast_mode and view_price_count >= 4:
                         q75 = _quantile_sorted(viewed_prices_sorted, 0.75)
                         avg_price_now = view_price_sum / max(view_price_count, 1)
                         if price_f >= q75:
@@ -694,12 +805,27 @@ def compute_features_batched(
             distinct_items.add(product_id)
             if category_id is not None:
                 distinct_categories.add(category_id)
-                category_event_counts[category_id] += 1
+                previous_count = category_event_counts[category_id]
+                if previous_count > 0:
+                    category_count_log_sum -= previous_count * math.log(previous_count)
+                next_count = previous_count + 1
+                category_event_counts[category_id] = next_count
+                category_count_log_sum += next_count * math.log(next_count)
+                category_event_total += 1
 
             view_prefix.append(view_count if i == 0 else view_prefix[-1] + (1 if event_type == "view" else 0))
             cart_prefix.append(cart_count if i == 0 else cart_prefix[-1] + (1 if event_type == "cart" else 0))
             views_last_30s = view_prefix[i] - (view_prefix[left_30 - 1] if left_30 > 0 else 0)
             carts_last_30s = cart_prefix[i] - (cart_prefix[left_30 - 1] if left_30 > 0 else 0)
+
+            include_snapshot = True
+            if row_policy == "sampled":
+                sample_key = f"{source_dataset}|{user_id}|{session_id}|{i}".encode("utf-8", errors="ignore")
+                include_snapshot = event_type in {"cart", "purchase"} or (
+                    event_type == "view" and zlib.crc32(sample_key) % sample_view_stride == 0
+                )
+            if not include_snapshot:
+                continue
 
             (
                 sku_revisit_count,
@@ -732,7 +858,10 @@ def compute_features_batched(
                 if source_dataset != "rees46":
                     last_price_log1p = float("nan")
 
-            category_entropy = _entropy_from_counts(category_event_counts)
+            if category_event_total > 0:
+                category_entropy = math.log(category_event_total) - (category_count_log_sum / category_event_total)
+            else:
+                category_entropy = 0.0
             same_category_item_views = 0 if category_id is None else int(category_view_counts[category_id])
             same_category_switch_count = 0 if category_id is None else int(category_switch_counts[category_id])
             similar_product_clicks = 0 if category_id is None else int(similar_clicks[category_id])
@@ -787,9 +916,10 @@ def compute_features_batched(
                 }
             )
 
-        session_snapshots = pd.DataFrame(snapshot_rows)
-        session_snapshots = make_labels(session_snapshots, session_events)
-        batch_snapshots.append(session_snapshots[SCHEMA_COLUMNS])
+        if snapshot_rows:
+            session_snapshots = pd.DataFrame(snapshot_rows)
+            session_snapshots = make_labels(session_snapshots, session_events)
+            batch_snapshots.append(session_snapshots[SCHEMA_COLUMNS])
         _update_user_state(user_state, session_events)
 
         # Yield and flush the batch when full
@@ -807,7 +937,19 @@ def compute_features_batched(
         yield pd.concat(batch_snapshots, ignore_index=True)[SCHEMA_COLUMNS]
 
 
-def _process_bucket_to_csv(bucket_path: Path, output_path: Path, batch_size: int) -> int:
+def _process_bucket_to_csv(
+    bucket_path: Path,
+    output_path: Path,
+    batch_size: int,
+    engine: str = "cpu",
+    gpu_batch_rows: int = 1_000_000,
+    gpu_device: int = 0,
+    write_mode: str = "w",
+    write_header: bool = True,
+    row_policy: str = "all",
+    sample_view_stride: int = 20,
+    fast_mode: bool = False,
+) -> int:
     events = pd.read_csv(
         bucket_path,
         dtype={
@@ -822,25 +964,59 @@ def _process_bucket_to_csv(bucket_path: Path, output_path: Path, batch_size: int
         },
     )
     if events.empty:
-        pd.DataFrame(columns=SCHEMA_COLUMNS).to_csv(output_path, index=False)
+        if write_header and write_mode == "w":
+            pd.DataFrame(columns=SCHEMA_COLUMNS).to_csv(output_path, index=False)
         return 0
 
-    events = _sessionize_and_index_bucket(events)
     total_rows = 0
     first_batch = True
-    for batch_df in compute_features_batched(events, batch_size=batch_size, verbose=False):
-        if batch_df.empty:
-            continue
-        batch_df.to_csv(
-            output_path,
-            mode="w" if first_batch else "a",
-            header=first_batch,
-            index=False,
-        )
-        total_rows += len(batch_df)
-        first_batch = False
 
-    if first_batch:
+    if engine == "gpu":
+        chunk_iter = _iter_user_chunks(events, max_rows=max(gpu_batch_rows, 1))
+        for events_chunk in chunk_iter:
+            prepared = _sessionize_and_index_bucket_gpu(events_chunk, gpu_device=gpu_device)
+            if prepared.empty:
+                continue
+            for batch_df in compute_features_batched(
+                prepared,
+                batch_size=batch_size,
+                verbose=False,
+                row_policy=row_policy,
+                sample_view_stride=sample_view_stride,
+                fast_mode=fast_mode,
+            ):
+                if batch_df.empty:
+                    continue
+                batch_df.to_csv(
+                    output_path,
+                    mode=write_mode if first_batch else "a",
+                    header=write_header if first_batch else False,
+                    index=False,
+                )
+                total_rows += len(batch_df)
+                first_batch = False
+    else:
+        prepared = _sessionize_and_index_bucket(events)
+        for batch_df in compute_features_batched(
+            prepared,
+            batch_size=batch_size,
+            verbose=False,
+            row_policy=row_policy,
+            sample_view_stride=sample_view_stride,
+            fast_mode=fast_mode,
+        ):
+            if batch_df.empty:
+                continue
+            batch_df.to_csv(
+                output_path,
+                mode=write_mode if first_batch else "a",
+                header=write_header if first_batch else False,
+                index=False,
+            )
+            total_rows += len(batch_df)
+            first_batch = False
+
+    if first_batch and write_header and write_mode == "w":
         pd.DataFrame(columns=SCHEMA_COLUMNS).to_csv(output_path, index=False)
     return total_rows
 
@@ -855,6 +1031,12 @@ def build_training_table_streaming(
     batch_size: int,
     num_buckets: int,
     workers: int,
+    engine: str,
+    gpu_batch_rows: int,
+    gpu_device: int,
+    row_policy: str,
+    sample_view_stride: int,
+    fast_mode: bool,
 ) -> int:
     output.parent.mkdir(parents=True, exist_ok=True)
     partition_dir = Path(
@@ -864,6 +1046,9 @@ def build_training_table_streaming(
     first_batch = True
 
     try:
+        if engine == "gpu":
+            _gpu_preflight(gpu_device=gpu_device)
+
         rees_rows, rr_rows = sessionize(
             rees_dir=rees_dir,
             retailrocket_dir=retailrocket_dir,
@@ -881,38 +1066,32 @@ def build_training_table_streaming(
         bucket_paths = sorted(partition_dir.glob("events_bucket_*.csv"))
         total_buckets = len(bucket_paths)
         worker_count = max(1, workers)
+        if engine == "gpu" and worker_count != 1:
+            print("GPU engine currently runs with single process to avoid CUDA multiprocessing instability; forcing --workers=1.")
+            worker_count = 1
 
         if worker_count == 1:
             for idx, bucket_path in enumerate(bucket_paths, start=1):
                 print(f"Processing bucket {idx:,}/{total_buckets:,}: {bucket_path.name}")
-                events = pd.read_csv(
-                    bucket_path,
-                    dtype={
-                        "source_dataset": "string",
-                        "user_id": "string",
-                        "session_id": "string",
-                        "event_type": "string",
-                        "product_id": "Int64",
-                        "category_id": "Int64",
-                        "price": "float64",
-                        "ingest_order": "int64",
-                    },
+                bucket_rows = _process_bucket_to_csv(
+                    bucket_path=bucket_path,
+                    output_path=output,
+                    batch_size=batch_size,
+                    engine=engine,
+                    gpu_batch_rows=gpu_batch_rows,
+                    gpu_device=gpu_device,
+                    write_mode="w" if first_batch else "a",
+                    write_header=first_batch,
+                    row_policy=row_policy,
+                    sample_view_stride=sample_view_stride,
+                    fast_mode=fast_mode,
                 )
-                if events.empty:
+                if bucket_rows == 0:
                     continue
-                events = _sessionize_and_index_bucket(events)
-                for batch_df in compute_features_batched(events, batch_size=batch_size, verbose=True):
-                    if batch_df.empty:
-                        continue
-                    batch_df.to_csv(
-                        output,
-                        mode="w" if first_batch else "a",
-                        header=first_batch,
-                        index=False,
-                    )
-                    total_rows += len(batch_df)
+                if first_batch:
                     first_batch = False
-                    print(f"  ...{total_rows:,} rows written to {output} so far.")
+                total_rows += bucket_rows
+                print(f"  ...{total_rows:,} rows written to {output} so far.")
         else:
             print(f"Processing {total_buckets:,} buckets with {worker_count} workers...")
             partial_outputs = [
@@ -928,6 +1107,14 @@ def build_training_table_streaming(
                             bucket_path,
                             partial_outputs[idx - 1],
                             batch_size,
+                            "cpu",
+                            gpu_batch_rows,
+                            gpu_device,
+                            "w",
+                            True,
+                            row_policy,
+                            sample_view_stride,
+                            fast_mode,
                         ): (idx, bucket_path)
                         for idx, bucket_path in enumerate(bucket_paths, start=1)
                     }
@@ -943,7 +1130,14 @@ def build_training_table_streaming(
                 total_rows = 0
                 for idx, bucket_path in enumerate(bucket_paths, start=1):
                     partial_path = partial_outputs[idx - 1]
-                    bucket_rows = _process_bucket_to_csv(bucket_path, partial_path, batch_size)
+                    bucket_rows = _process_bucket_to_csv(
+                        bucket_path,
+                        partial_path,
+                        batch_size,
+                        row_policy=row_policy,
+                        sample_view_stride=sample_view_stride,
+                        fast_mode=fast_mode,
+                    )
                     total_rows += bucket_rows
                     print(
                         f"  ...completed bucket {idx:,}/{total_buckets:,} ({bucket_path.name}) -> {bucket_rows:,} rows"
@@ -1010,6 +1204,45 @@ def main() -> None:
         default=1,
         help="Parallel bucket workers for feature computation (default: 1).",
     )
+    parser.add_argument(
+        "--engine",
+        type=str,
+        choices=["cpu", "gpu"],
+        default="cpu",
+        help="Execution engine for bucket processing (default: cpu).",
+    )
+    parser.add_argument(
+        "--gpu-batch-rows",
+        type=int,
+        default=1_000_000,
+        help="Approximate max rows per GPU user-chunk (default: 1,000,000).",
+    )
+    parser.add_argument(
+        "--gpu-device",
+        type=int,
+        default=0,
+        help="CUDA device index for GPU engine (default: 0).",
+    )
+    parser.add_argument(
+        "--row-policy",
+        choices=["all", "sampled"],
+        default="all",
+        help=(
+            "Rows to emit: all keeps every event snapshot; sampled keeps every cart/purchase "
+            "and a deterministic 1/N sample of view snapshots (default: all)."
+        ),
+    )
+    parser.add_argument(
+        "--sample-view-stride",
+        type=int,
+        default=20,
+        help="For --row-policy sampled, keep every Nth view event in addition to key events (default: 20).",
+    )
+    parser.add_argument(
+        "--fast-mode",
+        action="store_true",
+        help="Skip high-cost simulated friction/price-search proxy features for faster preprocessing.",
+    )
     args = parser.parse_args()
 
     print("Starting data processing...")
@@ -1023,6 +1256,12 @@ def main() -> None:
         max_retailrocket_rows=args.max_retailrocket_rows,
         batch_size=args.batch_size,
         workers=max(args.workers, 1),
+        engine=args.engine,
+        gpu_batch_rows=max(args.gpu_batch_rows, 1),
+        gpu_device=args.gpu_device,
+        row_policy=args.row_policy,
+        sample_view_stride=max(args.sample_view_stride, 1),
+        fast_mode=args.fast_mode,
     )
 
     print(f"Success! Wrote {total_rows:,} rows -> {args.output}")
