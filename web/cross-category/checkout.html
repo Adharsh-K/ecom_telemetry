@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Checkout | MarketSquare</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body class="store-cross-category" data-page="checkout">
+    <header class="site-header" data-section="header">
+      <a class="logo" href="index.html" data-event="nav_click" data-action="home">MarketSquare</a>
+      <div class="checkout-steps" aria-label="Checkout progress">
+        <span>Cart</span>
+        <span class="active">Address</span>
+        <span>Payment</span>
+        <span>Review</span>
+      </div>
+      <nav class="header-actions" aria-label="Checkout actions">
+        <a href="cart.html" data-event="cart_open" data-action="back_to_cart">Back to cart</a>
+      </nav>
+    </header>
+
+    <main class="checkout-layout">
+      <form class="checkout-form" id="checkout-form" data-section="checkout-form">
+        <section class="form-section" data-section="contact">
+          <h2>Contact details</h2>
+          <label>Full name <input name="fullName" autocomplete="name" data-event="field_focus" data-action="full_name"></label>
+          <label>Email <input name="email" type="email" autocomplete="email" data-event="field_focus" data-action="email"></label>
+          <label>Mobile number <input name="phone" type="tel" autocomplete="tel" data-event="field_focus" data-action="phone"></label>
+          <label>Alternate phone <input name="altPhone" type="tel" data-event="field_focus" data-action="alternate_phone"></label>
+        </section>
+
+        <section class="form-section" data-section="shipping">
+          <h2>Shipping address</h2>
+          <label>House / flat / building <input name="line1" autocomplete="address-line1" data-event="field_focus" data-action="address_line_1"></label>
+          <label>Area / street / sector <input name="line2" autocomplete="address-line2" data-event="field_focus" data-action="address_line_2"></label>
+          <label>Landmark <input name="landmark" data-event="field_focus" data-action="landmark"></label>
+          <div class="field-row">
+            <label>City <input name="city" autocomplete="address-level2" data-event="field_focus" data-action="city"></label>
+            <label>State <input name="state" autocomplete="address-level1" data-event="field_focus" data-action="state"></label>
+          </div>
+          <div class="field-row">
+            <label>PIN code <input name="pin" inputmode="numeric" autocomplete="postal-code" data-event="field_focus" data-action="pin"></label>
+            <label>Address type
+              <select name="addressType" data-event="field_focus" data-action="address_type">
+                <option>Home</option>
+                <option>Office</option>
+                <option>Other</option>
+              </select>
+            </label>
+          </div>
+          <label class="check-line"><input type="checkbox" data-event="checkbox_toggle" data-action="default_address"> Use as default delivery address</label>
+        </section>
+
+        <section class="form-section" data-section="delivery">
+          <h2>Delivery preferences</h2>
+          <label class="radio-card"><input type="radio" name="delivery" checked data-event="delivery_select" data-action="standard"> Standard delivery, grouped shipments</label>
+          <label class="radio-card"><input type="radio" name="delivery" data-event="delivery_select" data-action="fast"> Fastest eligible delivery</label>
+          <label class="radio-card"><input type="radio" name="delivery" data-event="delivery_select" data-action="scheduled"> Schedule delivery window</label>
+          <label>Delivery instructions <textarea name="instructions" rows="4" data-event="field_focus" data-action="delivery_instructions"></textarea></label>
+        </section>
+
+        <section class="form-section" data-section="payment">
+          <h2>Payment</h2>
+          <label class="radio-card"><input type="radio" name="payment" checked data-event="payment_select" data-action="card"> Credit or debit card</label>
+          <label>Card number <input name="cardNumber" inputmode="numeric" data-event="field_focus" data-action="card_number"></label>
+          <div class="field-row">
+            <label>Expiry <input name="expiry" placeholder="MM/YY" data-event="field_focus" data-action="expiry"></label>
+            <label>CVV <input name="cvv" inputmode="numeric" data-event="field_focus" data-action="cvv"></label>
+          </div>
+          <label>Name on card <input name="cardName" data-event="field_focus" data-action="card_name"></label>
+          <label class="radio-card"><input type="radio" name="payment" data-event="payment_select" data-action="upi"> UPI / wallet</label>
+          <label class="radio-card"><input type="radio" name="payment" data-event="payment_select" data-action="cod"> Cash on delivery if eligible</label>
+        </section>
+
+        <section class="form-section" data-section="gift">
+          <h2>Gift and billing options</h2>
+          <label class="check-line"><input type="checkbox" data-event="checkbox_toggle" data-action="gift_wrap"> Add gift wrap to eligible items</label>
+          <label>Gift message <textarea name="giftMessage" rows="3" data-event="field_focus" data-action="gift_message"></textarea></label>
+          <label class="check-line"><input type="checkbox" data-event="checkbox_toggle" data-action="billing_same"> Billing address same as shipping</label>
+          <label>GST / business tax ID <input name="taxId" data-event="field_focus" data-action="tax_id"></label>
+        </section>
+
+        <section class="form-section" data-section="review-order">
+          <h2>Review and place order</h2>
+          <label class="check-line"><input type="checkbox" required data-event="checkbox_toggle" data-action="terms"> I agree to the marketplace terms, return policy, and delivery rules.</label>
+          <button class="button primary wide" type="submit" data-event="complete_checkout" data-action="place_order">Place simulated order</button>
+        </section>
+      </form>
+
+      <aside class="summary-card sticky" id="checkout-summary" data-section="checkout-summary"></aside>
+    </main>
+
+    <script src="src/products.js"></script>
+    <script src="src/cart.js"></script>
+    <script src="src/app.js"></script>
+  </body>
+</html>

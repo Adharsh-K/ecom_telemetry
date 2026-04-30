@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>MarketSquare | Cross Category Store</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body class="store-cross-category" data-page="home">
+    <header class="site-header" data-section="header">
+      <a class="logo" href="index.html" data-event="nav_click" data-action="home">MarketSquare</a>
+      <form class="search-bar" id="site-search" data-event="search_submit" data-section="header">
+        <select aria-label="Search department" data-event="department_select" data-action="select_department">
+          <option>All</option>
+          <option>Electronics</option>
+          <option>Fashion</option>
+          <option>Home</option>
+          <option>Travel</option>
+          <option>Appliances</option>
+          <option>Books & Stationery</option>
+          <option>Beauty</option>
+          <option>Sports & Fitness</option>
+          <option>Toys & Games</option>
+        </select>
+        <input name="q" type="search" placeholder="Search phones, shoes, chairs, coffee makers..." data-event="search_focus">
+        <button type="submit" data-event="search_click" data-action="submit_search">Search</button>
+      </form>
+      <nav class="header-actions" aria-label="Account and cart">
+        <a href="category.html?category=electronics" data-event="nav_click" data-action="deals">Deals</a>
+        <a href="cart.html" data-event="cart_open" data-action="open_cart">Cart <span id="cart-count">0</span></a>
+      </nav>
+    </header>
+
+    <nav class="category-strip" id="category-strip" data-section="category-strip"></nav>
+
+    <main>
+      <section class="hero" data-section="home-hero">
+        <div>
+          <p class="eyebrow">Cross-category marketplace</p>
+          <h1>Everything shoppers compare before they commit.</h1>
+          <p>Browse electronics, fashion, home, and travel products with long pages, dense choices, and realistic comparison surfaces.</p>
+          <div class="hero-actions">
+            <a class="button primary" href="category.html?category=electronics" data-event="hero_click" data-action="shop_electronics">Shop electronics</a>
+            <a class="button" href="category.html" data-event="hero_click" data-action="view_all">View all products</a>
+          </div>
+        </div>
+        <aside class="deal-card" data-event="promo_view" data-section="hero-deal">
+          <span>Today only</span>
+          <strong>Up to 45% off work-from-home upgrades</strong>
+          <a href="product.html?sku=cc-chair-001" data-event="promo_click" data-sku="cc-chair-001">Explore chair deal</a>
+        </aside>
+      </section>
+
+      <section class="content-band">
+        <div class="section-title">
+          <div>
+            <p class="eyebrow">Recommended for comparison</p>
+            <h2>Featured cross-category picks</h2>
+          </div>
+          <a href="category.html" data-event="section_link" data-action="view_all_products">See all</a>
+        </div>
+        <div class="product-grid" id="featured-grid" data-section="featured-grid"></div>
+      </section>
+
+      <section class="content-band split-band">
+        <article class="browse-panel" data-section="review-intent">
+          <h2>Built for deep browsing</h2>
+          <p>Open products in new tabs, revisit expensive SKUs, read long reviews, compare specs, and move between categories just like a real marketplace session.</p>
+          <a href="product.html?sku=cc-phone-001" data-event="deep_browse_click" data-sku="cc-phone-001">Start with a flagship phone</a>
+        </article>
+        <article class="browse-panel alt" data-section="cart-intent">
+          <h2>Cart-building flows</h2>
+          <p>Add a laptop, compare headphones, save a backpack, and continue to checkout through a long form designed for future hesitation telemetry.</p>
+          <a href="cart.html" data-event="cart_open" data-action="home_cart_panel">View cart</a>
+        </article>
+      </section>
+    </main>
+
+    <script src="src/products.js"></script>
+    <script src="src/cart.js"></script>
+    <script src="src/app.js"></script>
+  </body>
+</html>

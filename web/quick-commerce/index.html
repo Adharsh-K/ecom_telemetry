@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>FlashMart | Quick Grocery Delivery</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body class="store-quick-commerce" data-page="home">
+    <header class="site-header" data-section="header">
+      <a class="logo" href="index.html" data-event="nav_click" data-action="home">FlashMart</a>
+      <form class="search-bar" id="site-search" data-event="search_submit" data-section="header">
+        <input id="search-input" name="q" type="search" placeholder="Search milk, banana, chips, cola..." data-event="search_focus" autocomplete="off">
+        <button type="submit" data-event="search_click" data-action="submit_search">Search</button>
+      </form>
+      <nav class="header-actions" aria-label="Store navigation">
+        <a href="cart.html" data-event="cart_open" data-action="open_cart">Cart <span id="cart-count">0</span></a>
+      </nav>
+    </header>
+
+    <nav class="category-strip" id="category-strip" data-section="category-strip"></nav>
+
+    <main class="shop-shell">
+      <section class="hero" data-section="home-hero">
+        <div>
+          <p class="eyebrow">Quick commerce grocery</p>
+          <h1>Fill the basket before the kettle boils.</h1>
+          <p>Fast grocery browsing with dense cards, direct quantity controls, and a live cart that stays in reach.</p>
+          <div class="offer-row" id="offer-row" data-section="offer-chips">
+            <button type="button" data-event="offer_chip_click" data-action="tag_filter" data-tag="breakfast">Breakfast</button>
+            <button type="button" data-event="offer_chip_click" data-action="tag_filter" data-tag="essentials">Essentials</button>
+            <button type="button" data-event="offer_chip_click" data-action="tag_filter" data-tag="offer">Offers</button>
+            <button type="button" data-event="offer_chip_click" data-action="tag_filter" data-tag="party">Party snacks</button>
+          </div>
+        </div>
+        <aside class="eta-panel" data-section="eta-panel" data-event="promo_view">
+          <span>Delivering in</span>
+          <strong>5-12 min</strong>
+          <p>Fresh groceries, cold drinks, and forgotten add-ons.</p>
+        </aside>
+      </section>
+
+      <section class="category-tiles" id="category-tiles" data-section="category-tiles"></section>
+
+      <section class="catalog-layout">
+        <section class="catalog-main" aria-label="Grocery products">
+          <div class="toolbar">
+            <div>
+              <p class="eyebrow" id="results-kicker">Popular now</p>
+              <h2 id="results-title">Fast grocery picks</h2>
+            </div>
+            <div class="sort-chips" id="sort-chips" data-section="sort-chips">
+              <button class="active" type="button" data-event="sort_apply" data-action="sort_featured" data-sort="featured">Featured</button>
+              <button type="button" data-event="sort_apply" data-action="sort_eta" data-sort="eta">Fastest</button>
+              <button type="button" data-event="sort_apply" data-action="sort_price_low" data-sort="price-low">Price</button>
+              <button type="button" data-event="sort_apply" data-action="sort_savings" data-sort="savings">Savings</button>
+            </div>
+          </div>
+          <div class="active-chips" id="active-chips" data-section="active-filters"></div>
+          <div class="rail-section">
+            <div class="rail-title">
+              <span>Popular now</span>
+              <button type="button" data-event="rail_click" data-action="view_popular" data-tag="popular">View popular</button>
+            </div>
+            <div class="popular-rail" id="popular-rail" data-section="popular-rail"></div>
+          </div>
+          <div class="product-grid" id="product-grid" data-section="product-grid"></div>
+        </section>
+
+        <aside class="cart-sidebar" id="cart-sidebar" data-section="sticky-cart"></aside>
+      </section>
+    </main>
+
+    <div class="mobile-cart-bar" id="mobile-cart-bar" data-section="mobile-cart"></div>
+
+    <script src="src/products.js"></script>
+    <script src="src/cart.js"></script>
+    <script src="src/app.js"></script>
+  </body>
+</html>

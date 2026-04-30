@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cart | MarketSquare</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body class="store-cross-category" data-page="cart">
+    <header class="site-header" data-section="header">
+      <a class="logo" href="index.html" data-event="nav_click" data-action="home">MarketSquare</a>
+      <form class="search-bar" id="site-search" data-event="search_submit" data-section="header">
+        <select aria-label="Search department" data-event="department_select" data-action="select_department">
+          <option>All</option>
+          <option>Electronics</option>
+          <option>Fashion</option>
+          <option>Home</option>
+          <option>Travel</option>
+          <option>Appliances</option>
+          <option>Books & Stationery</option>
+          <option>Beauty</option>
+          <option>Sports & Fitness</option>
+          <option>Toys & Games</option>
+        </select>
+        <input name="q" type="search" placeholder="Search more items..." data-event="search_focus">
+        <button type="submit" data-event="search_click" data-action="submit_search">Search</button>
+      </form>
+      <nav class="header-actions" aria-label="Account and cart">
+        <a href="category.html" data-event="nav_click" data-action="continue_shopping">Continue shopping</a>
+        <a href="cart.html" data-event="cart_open" data-action="open_cart">Cart <span id="cart-count">0</span></a>
+      </nav>
+    </header>
+
+    <main class="cart-layout">
+      <section class="cart-panel">
+        <h1>Shopping Cart</h1>
+        <p class="muted">Change quantities, remove items, save products, or continue comparing before checkout.</p>
+        <div id="cart-items" data-section="cart-items"></div>
+      </section>
+      <aside class="summary-card" id="cart-summary" data-section="cart-summary"></aside>
+    </main>
+
+    <section class="content-band">
+      <div class="section-title">
+        <div>
+          <p class="eyebrow">Before checkout</p>
+          <h2>Customers also considered</h2>
+        </div>
+      </div>
+      <div class="product-grid compact" id="cart-recommendations" data-section="cart-recommendations"></div>
+    </section>
+
+    <script src="src/products.js"></script>
+    <script src="src/cart.js"></script>
+    <script src="src/app.js"></script>
+  </body>
+</html>

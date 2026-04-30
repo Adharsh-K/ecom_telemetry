@@ -1,0 +1,7 @@
+datasets/
+
+*.csv
+*.zip
+*.parquet
+*.h5
+*.bin

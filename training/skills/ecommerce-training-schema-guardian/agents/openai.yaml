@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ecommerce Schema Guardian"
+  short_description: "Implement strict training-schema preprocessing contracts"
+  default_prompt: "Use $ecommerce-training-schema-guardian to implement preprocessing strictly from the existing schema contract."

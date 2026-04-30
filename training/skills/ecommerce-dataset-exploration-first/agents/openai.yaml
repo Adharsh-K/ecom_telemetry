@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ecommerce Dataset Explorer"
+  short_description: "Understand datasets before feature engineering"
+  default_prompt: "Use $ecommerce-dataset-exploration-first to inspect the dataset before any preprocessing or feature engineering."

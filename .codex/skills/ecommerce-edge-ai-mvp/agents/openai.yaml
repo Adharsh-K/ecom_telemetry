@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ecommerce Edge AI MVP"
+  short_description: "Build browser-only ecommerce edge scoring flows"
+  default_prompt: "Use $ecommerce-edge-ai-mvp to extend the browser scoring MVP without breaking worker latency, feature contracts, or store-specific semantics."

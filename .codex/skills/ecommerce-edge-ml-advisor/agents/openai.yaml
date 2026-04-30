@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ecommerce Edge ML Advisor"
+  short_description: "Reason about edge model choices without implementation"
+  default_prompt: "Use $ecommerce-edge-ml-advisor to recommend model families, labels, features, and distillation plans for this browser-side ecommerce edge system without writing code."

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Product | BloomCart</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body class="store-similar-category" data-page="product">
+    <header class="site-header" data-section="header">
+      <a class="logo" href="index.html" data-event="nav_click" data-action="home">BloomCart</a>
+      <form class="search-bar" id="site-search" data-event="search_submit" data-section="header">
+        <select name="department" aria-label="Search department" data-event="department_select" data-action="select_department">
+          <option value="all">All beauty</option>
+          <option value="makeup">Makeup</option>
+          <option value="skin-care">Skin care</option>
+          <option value="tools">Tools</option>
+          <option value="nails">Nails</option>
+        </select>
+        <input name="q" type="search" placeholder="Search products and shades..." data-event="search_focus">
+        <button type="submit" data-event="search_click" data-action="submit_search">Search</button>
+      </form>
+      <nav class="header-actions" aria-label="Store navigation">
+        <a href="index.html" data-event="nav_click" data-action="all_products">All products</a>
+        <a href="cart.html" data-event="cart_open" data-action="open_cart">Bag <span id="cart-count">0</span></a>
+      </nav>
+    </header>
+
+    <nav class="category-strip" id="category-strip" data-section="category-strip"></nav>
+    <main id="product-root" data-section="product-root"></main>
+
+    <script src="src/products.js"></script>
+    <script src="src/cart.js"></script>
+    <script src="src/app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Checkout | FlashMart</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body class="store-quick-commerce" data-page="checkout">
+    <header class="site-header" data-section="header">
+      <a class="logo" href="index.html" data-event="nav_click" data-action="home">FlashMart</a>
+      <form class="search-bar" id="site-search" data-event="search_submit" data-section="header">
+        <input name="q" type="search" placeholder="Search before checkout..." data-event="search_focus" autocomplete="off">
+        <button type="submit" data-event="search_click" data-action="submit_search">Search</button>
+      </form>
+      <nav class="header-actions" aria-label="Store navigation">
+        <a href="cart.html" data-event="cart_open" data-action="return_to_cart">Back to cart</a>
+        <a href="cart.html" data-event="cart_open" data-action="open_cart">Cart <span id="cart-count">0</span></a>
+      </nav>
+    </header>
+
+    <main class="checkout-layout">
+      <form class="checkout-form" id="checkout-form" data-section="checkout-form">
+        <p class="eyebrow">Short checkout</p>
+        <h1>Confirm delivery</h1>
+        <section class="form-section" data-section="contact">
+          <h2>Contact</h2>
+          <div class="field-grid">
+            <label>Phone<input name="phone" type="tel" required placeholder="10-digit mobile" data-event="checkout_focus" data-action="phone"></label>
+            <label>Pincode<input name="pincode" inputmode="numeric" required placeholder="560001" data-event="checkout_focus" data-action="pincode"></label>
+          </div>
+        </section>
+        <section class="form-section" data-section="address">
+          <h2>Address</h2>
+          <label>Flat, floor, landmark<textarea name="address" required data-event="checkout_focus" data-action="address"></textarea></label>
+        </section>
+        <section class="form-section" data-section="delivery-slot">
+          <h2>Delivery slot</h2>
+          <label class="option-row"><input type="radio" name="slot" value="now" checked data-event="delivery_slot_select" data-action="slot_now"> Deliver now, 5-12 min</label>
+          <label class="option-row"><input type="radio" name="slot" value="later" data-event="delivery_slot_select" data-action="slot_later"> Later today</label>
+        </section>
+        <section class="form-section" data-section="payment">
+          <h2>Payment</h2>
+          <label class="option-row"><input type="radio" name="payment" value="upi" checked data-event="payment_select" data-action="upi"> UPI</label>
+          <label class="option-row"><input type="radio" name="payment" value="card" data-event="payment_select" data-action="card"> Card</label>
+          <label class="option-row"><input type="radio" name="payment" value="cod" data-event="payment_select" data-action="cod"> Cash on delivery</label>
+          <label>Coupon<input name="coupon" placeholder="FLASH50" data-event="coupon_focus" data-action="coupon"></label>
+        </section>
+        <button class="button primary wide" type="submit" data-event="place_order" data-action="submit_checkout">Place order</button>
+        <p class="form-status" id="checkout-status" role="status"></p>
+      </form>
+
+      <aside class="checkout-review" data-section="order-review">
+        <div id="checkout-items" class="checkout-items"></div>
+        <div class="summary-card checkout-summary" id="checkout-summary"></div>
+      </aside>
+    </main>
+
+    <script src="src/products.js"></script>
+    <script src="src/cart.js"></script>
+    <script src="src/app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Category | MarketSquare</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body class="store-cross-category" data-page="category">
+    <header class="site-header" data-section="header">
+      <a class="logo" href="index.html" data-event="nav_click" data-action="home">MarketSquare</a>
+      <form class="search-bar" id="site-search" data-event="search_submit" data-section="header">
+        <select aria-label="Search department" data-event="department_select" data-action="select_department">
+          <option>All</option>
+          <option>Electronics</option>
+          <option>Fashion</option>
+          <option>Home</option>
+          <option>Travel</option>
+          <option>Appliances</option>
+          <option>Books & Stationery</option>
+          <option>Beauty</option>
+          <option>Sports & Fitness</option>
+          <option>Toys & Games</option>
+        </select>
+        <input name="q" type="search" placeholder="Search within MarketSquare..." data-event="search_focus">
+        <button type="submit" data-event="search_click" data-action="submit_search">Search</button>
+      </form>
+      <nav class="header-actions" aria-label="Account and cart">
+        <a href="index.html" data-event="nav_click" data-action="home">Home</a>
+        <a href="cart.html" data-event="cart_open" data-action="open_cart">Cart <span id="cart-count">0</span></a>
+      </nav>
+    </header>
+
+    <nav class="category-strip" id="category-strip" data-section="category-strip"></nav>
+
+    <main class="category-layout">
+      <aside class="filter-rail" id="filters" data-section="filters"></aside>
+      <section class="results-area">
+        <div class="results-toolbar">
+          <div>
+            <p class="eyebrow" id="results-kicker">Marketplace results</p>
+            <h1 id="results-title">All products</h1>
+            <p id="results-copy">Filter, sort, compare, and open products in new tabs.</p>
+          </div>
+          <label class="sort-control">
+            Sort
+            <select id="sort-select" data-event="sort_apply" data-action="change_sort">
+              <option value="featured">Featured</option>
+              <option value="price-low">Price: Low to High</option>
+              <option value="price-high">Price: High to Low</option>
+              <option value="rating">Customer Rating</option>
+              <option value="reviews">Most Reviewed</option>
+            </select>
+          </label>
+        </div>
+        <div class="active-chips" id="active-chips" data-section="active-filters"></div>
+        <div class="product-grid dense" id="results-grid" data-section="results-grid"></div>
+      </section>
+    </main>
+
+    <script src="src/products.js"></script>
+    <script src="src/cart.js"></script>
+    <script src="src/app.js"></script>
+  </body>
+</html>

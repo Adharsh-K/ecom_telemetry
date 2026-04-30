@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ecommerce Edge ML Artifacts"
+  short_description: "Build ONNX edge model bundles for browser inference"
+  default_prompt: "Use $ecommerce-edge-ml-artifacts to train, distill, export, and validate browser-safe ONNX model bundles with strict feature column contracts."

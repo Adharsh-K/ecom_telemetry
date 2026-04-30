@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Bag | BloomCart</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body class="store-similar-category" data-page="cart">
+    <header class="site-header" data-section="header">
+      <a class="logo" href="index.html" data-event="nav_click" data-action="home">BloomCart</a>
+      <form class="search-bar" id="site-search" data-event="search_submit" data-section="header">
+        <select name="department" aria-label="Search department" data-event="department_select" data-action="select_department">
+          <option value="all">All beauty</option>
+          <option value="makeup">Makeup</option>
+          <option value="skin-care">Skin care</option>
+          <option value="tools">Tools</option>
+          <option value="nails">Nails</option>
+        </select>
+        <input name="q" type="search" placeholder="Search more beauty picks..." data-event="search_focus">
+        <button type="submit" data-event="search_click" data-action="submit_search">Search</button>
+      </form>
+      <nav class="header-actions" aria-label="Store navigation">
+        <a href="index.html" data-event="nav_click" data-action="continue_shopping">Continue shopping</a>
+        <a href="cart.html" data-event="cart_open" data-action="open_cart">Bag <span id="cart-count">0</span></a>
+      </nav>
+    </header>
+
+    <main class="cart-layout">
+      <section class="cart-panel">
+        <h1>Your beauty bag</h1>
+        <p class="muted">Adjust quantities, remove products, and add routine companions before checkout.</p>
+        <div id="cart-items" data-section="cart-items"></div>
+      </section>
+      <aside class="summary-card" id="cart-summary" data-section="cart-summary"></aside>
+    </main>
+
+    <section class="content-band">
+      <div class="section-title">
+        <div>
+          <p class="eyebrow">Complete the routine</p>
+          <h2>Bundle suggestions</h2>
+        </div>
+      </div>
+      <div id="bundle-suggestions" class="bundle-grid" data-section="bundle-suggestions"></div>
+    </section>
+
+    <script src="src/products.js"></script>
+    <script src="src/cart.js"></script>
+    <script src="src/app.js"></script>
+  </body>
+</html>

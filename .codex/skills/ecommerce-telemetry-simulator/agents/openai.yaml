@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ecommerce Telemetry Simulator"
+  short_description: "Build realistic ecommerce UI simulators for telemetry"
+  default_prompt: "Use $ecommerce-telemetry-simulator to turn the browser demo into a telemetry-rich vanilla JS ecommerce simulator with realistic page flows and dense interaction surfaces."

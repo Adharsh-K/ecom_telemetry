@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Checkout | BloomCart</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body class="store-similar-category" data-page="checkout">
+    <header class="site-header" data-section="header">
+      <a class="logo" href="index.html" data-event="nav_click" data-action="home">BloomCart</a>
+      <form class="search-bar" id="site-search" data-event="search_submit" data-section="header">
+        <select name="department" aria-label="Search department" data-event="department_select" data-action="select_department">
+          <option value="all">All beauty</option>
+          <option value="makeup">Makeup</option>
+          <option value="skin-care">Skin care</option>
+          <option value="tools">Tools</option>
+          <option value="nails">Nails</option>
+        </select>
+        <input name="q" type="search" placeholder="Search before checkout..." data-event="search_focus">
+        <button type="submit" data-event="search_click" data-action="submit_search">Search</button>
+      </form>
+      <nav class="header-actions" aria-label="Store navigation">
+        <a href="cart.html" data-event="cart_open" data-action="return_to_cart">Back to bag</a>
+        <a href="cart.html" data-event="cart_open" data-action="open_cart">Bag <span id="cart-count">0</span></a>
+      </nav>
+    </header>
+
+    <main class="checkout-layout">
+      <form class="checkout-form" id="checkout-form" data-section="checkout-form">
+        <h1>Checkout</h1>
+        <section class="form-section" data-section="contact">
+          <h2>Contact</h2>
+          <div class="field-grid">
+            <label>Email<input name="email" type="email" required data-event="checkout_focus" data-action="email"></label>
+            <label>Mobile<input name="mobile" type="tel" required data-event="checkout_focus" data-action="mobile"></label>
+          </div>
+        </section>
+        <section class="form-section" data-section="delivery-address">
+          <h2>Delivery address</h2>
+          <div class="field-grid">
+            <label>Full name<input name="name" required data-event="checkout_focus" data-action="name"></label>
+            <label>Pincode<input name="pincode" inputmode="numeric" required data-event="checkout_focus" data-action="pincode"></label>
+            <label class="wide-field">Address<textarea name="address" required data-event="checkout_focus" data-action="address"></textarea></label>
+            <label>City<input name="city" required data-event="checkout_focus" data-action="city"></label>
+            <label>State<input name="state" required data-event="checkout_focus" data-action="state"></label>
+          </div>
+        </section>
+        <section class="form-section" data-section="delivery-options">
+          <h2>Delivery</h2>
+          <label class="option-row"><input type="radio" name="delivery" value="standard" checked data-event="delivery_select" data-action="standard"> Standard delivery, 3-5 days</label>
+          <label class="option-row"><input type="radio" name="delivery" value="express" data-event="delivery_select" data-action="express"> Express delivery, 1-2 days</label>
+          <label class="option-row"><input type="checkbox" name="gift" data-event="gift_toggle" data-action="gift_pack"> Add reusable gift pouch</label>
+        </section>
+        <section class="form-section" data-section="payment">
+          <h2>Payment</h2>
+          <label class="option-row"><input type="radio" name="payment" value="upi" checked data-event="payment_select" data-action="upi"> UPI</label>
+          <label class="option-row"><input type="radio" name="payment" value="card" data-event="payment_select" data-action="card"> Credit or debit card</label>
+          <label class="option-row"><input type="radio" name="payment" value="cod" data-event="payment_select" data-action="cod"> Cash on delivery</label>
+          <div class="field-grid">
+            <label>UPI ID<input name="upi" placeholder="name@bank" data-event="checkout_focus" data-action="upi_id"></label>
+            <label>Coupon<input name="coupon" placeholder="BLOOM10" data-event="coupon_focus" data-action="coupon"></label>
+          </div>
+        </section>
+        <section class="form-section" data-section="billing">
+          <h2>Billing</h2>
+          <label class="option-row"><input type="checkbox" name="billing_same" checked data-event="billing_toggle" data-action="billing_same"> Billing address is same as delivery address</label>
+          <label class="wide-field">Order note<textarea name="note" placeholder="Shade preference, delivery note, or gifting message" data-event="checkout_focus" data-action="order_note"></textarea></label>
+        </section>
+        <button class="button primary wide" type="submit" data-event="place_order" data-action="submit_checkout">Place order</button>
+        <p class="form-status" id="checkout-status" role="status"></p>
+      </form>
+      <aside class="checkout-review" data-section="order-review">
+        <div id="checkout-items" class="checkout-items"></div>
+        <div class="summary-card checkout-summary" id="checkout-summary"></div>
+      </aside>
+    </main>
+
+    <script src="src/products.js"></script>
+    <script src="src/cart.js"></script>
+    <script src="src/app.js"></script>
+  </body>
+</html>

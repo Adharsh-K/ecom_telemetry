@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cart | FlashMart</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body class="store-quick-commerce" data-page="cart">
+    <header class="site-header" data-section="header">
+      <a class="logo" href="index.html" data-event="nav_click" data-action="home">FlashMart</a>
+      <form class="search-bar" id="site-search" data-event="search_submit" data-section="header">
+        <input name="q" type="search" placeholder="Search more groceries..." data-event="search_focus" autocomplete="off">
+        <button type="submit" data-event="search_click" data-action="submit_search">Search</button>
+      </form>
+      <nav class="header-actions" aria-label="Store navigation">
+        <a href="index.html" data-event="nav_click" data-action="continue_shopping">Continue shopping</a>
+        <a href="cart.html" data-event="cart_open" data-action="open_cart">Cart <span id="cart-count">0</span></a>
+      </nav>
+    </header>
+
+    <nav class="category-strip" id="category-strip" data-section="category-strip"></nav>
+
+    <main class="cart-layout">
+      <section class="cart-panel">
+        <p class="eyebrow">Live basket</p>
+        <h1>Your cart</h1>
+        <p class="muted">Adjust quantities and add common forgotten grocery items before checkout.</p>
+        <div id="cart-items" data-section="cart-items"></div>
+      </section>
+      <aside class="summary-card" id="cart-summary" data-section="cart-summary"></aside>
+    </main>
+
+    <section class="recommendation-band">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Forgot these?</p>
+          <h2>Basket growth picks</h2>
+        </div>
+      </div>
+      <div class="recommendation-grid" id="forgot-rail" data-section="forgot-these"></div>
+    </section>
+
+    <section class="recommendation-band">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Add snacks</p>
+          <h2>Crunch and sip combos</h2>
+        </div>
+      </div>
+      <div class="recommendation-grid" id="snack-rail" data-section="snack-rail"></div>
+    </section>
+
+    <script src="src/products.js"></script>
+    <script src="src/cart.js"></script>
+    <script src="src/app.js"></script>
+  </body>
+</html>

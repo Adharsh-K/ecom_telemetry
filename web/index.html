@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Ecommerce Telemetry Store Launcher</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f6f7f9;
+        --panel: #ffffff;
+        --ink: #18202f;
+        --muted: #667085;
+        --line: #d9dee8;
+        --accent: #176b87;
+        --accent-dark: #0f4f63;
+        --soft: #e9f5f7;
+        --shadow: 0 12px 30px rgba(24, 32, 47, 0.08);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family:
+          Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+          "Segoe UI", sans-serif;
+        color: var(--ink);
+        background:
+          linear-gradient(180deg, #eef4f6 0, rgba(238, 244, 246, 0) 320px),
+          var(--bg);
+      }
+
+      a {
+        color: inherit;
+      }
+
+      .page-shell {
+        width: min(1120px, calc(100% - 32px));
+        margin: 0 auto;
+        padding: 40px 0 56px;
+      }
+
+      .topbar {
+        display: flex;
+        justify-content: space-between;
+        gap: 20px;
+        align-items: center;
+        padding: 14px 0 28px;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 15px;
+        font-weight: 800;
+        letter-spacing: 0;
+      }
+
+      .brand-mark {
+        display: grid;
+        width: 34px;
+        height: 34px;
+        place-items: center;
+        border: 1px solid #b8d5dc;
+        border-radius: 8px;
+        background: var(--soft);
+        color: var(--accent-dark);
+        font-weight: 900;
+      }
+
+      .topbar span:last-child {
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      .intro {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 28px;
+        align-items: end;
+        margin-bottom: 28px;
+      }
+
+      .intro h1 {
+        max-width: 760px;
+        margin: 0;
+        font-size: clamp(2rem, 5vw, 4.25rem);
+        line-height: 1.02;
+        letter-spacing: 0;
+      }
+
+      .intro p {
+        max-width: 610px;
+        margin: 16px 0 0;
+        color: var(--muted);
+        font-size: 18px;
+        line-height: 1.6;
+      }
+
+      .meta-panel {
+        min-width: 230px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 18px;
+        background: rgba(255, 255, 255, 0.72);
+      }
+
+      .meta-panel strong,
+      .meta-panel span {
+        display: block;
+      }
+
+      .meta-panel strong {
+        font-size: 28px;
+        line-height: 1;
+      }
+
+      .meta-panel span {
+        margin-top: 8px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      .store-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 18px;
+      }
+
+      .store-card {
+        display: flex;
+        min-height: 360px;
+        flex-direction: column;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        overflow: hidden;
+        background: var(--panel);
+        box-shadow: var(--shadow);
+      }
+
+      .store-card header {
+        min-height: 128px;
+        padding: 22px;
+        color: #fff;
+        background: #176b87;
+      }
+
+      .store-card:nth-child(2) header {
+        background: #8d3f60;
+      }
+
+      .store-card:nth-child(3) header {
+        background: #277144;
+      }
+
+      .store-card header span {
+        display: block;
+        margin-bottom: 10px;
+        font-size: 13px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        opacity: 0.82;
+      }
+
+      .store-card h2 {
+        margin: 0;
+        font-size: 27px;
+        line-height: 1.12;
+        letter-spacing: 0;
+      }
+
+      .store-card .body {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        padding: 22px;
+      }
+
+      .store-card p {
+        margin: 0 0 22px;
+        color: var(--muted);
+        line-height: 1.55;
+      }
+
+      .primary-link {
+        display: inline-flex;
+        min-height: 44px;
+        align-items: center;
+        justify-content: center;
+        border-radius: 8px;
+        padding: 10px 14px;
+        background: var(--accent);
+        color: #fff;
+        font-weight: 800;
+        text-decoration: none;
+      }
+
+      .primary-link:hover,
+      .primary-link:focus-visible {
+        background: var(--accent-dark);
+      }
+
+      .secondary-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: auto;
+        padding-top: 22px;
+      }
+
+      .secondary-links a {
+        display: inline-flex;
+        min-height: 38px;
+        align-items: center;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 8px 11px;
+        background: #fbfcfd;
+        color: #344054;
+        font-size: 14px;
+        font-weight: 700;
+        text-decoration: none;
+      }
+
+      .secondary-links a:hover,
+      .secondary-links a:focus-visible {
+        border-color: #9fc7d0;
+        color: var(--accent-dark);
+        background: var(--soft);
+      }
+
+      .note {
+        margin-top: 24px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      @media (max-width: 880px) {
+        .intro,
+        .store-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .meta-panel {
+          min-width: 0;
+        }
+
+        .store-card {
+          min-height: auto;
+        }
+      }
+
+      @media (max-width: 560px) {
+        .page-shell {
+          width: min(100% - 24px, 1120px);
+          padding-top: 18px;
+        }
+
+        .topbar {
+          align-items: flex-start;
+          flex-direction: column;
+          gap: 10px;
+        }
+
+        .intro h1 {
+          font-size: 2.35rem;
+        }
+
+        .intro p {
+          font-size: 16px;
+        }
+
+        .store-card header,
+        .store-card .body {
+          padding: 18px;
+        }
+      }
+    </style>
+  </head>
+  <body data-page="launcher">
+    <div class="page-shell">
+      <header class="topbar" data-section="launcher-header">
+        <span class="brand">
+          <span class="brand-mark" aria-hidden="true">E</span>
+          Ecommerce Telemetry
+        </span>
+        <span>Static browser launchpad</span>
+      </header>
+
+      <main>
+        <section class="intro" aria-labelledby="launcher-title">
+          <div>
+            <h1 id="launcher-title">Open a standalone store simulator.</h1>
+            <p>
+              Choose a store flow to test ecommerce browsing, cart, and checkout
+              behavior without a build step or shared router.
+            </p>
+          </div>
+          <aside class="meta-panel" aria-label="Launcher summary">
+            <strong>3</strong>
+            <span>browser-only storefronts</span>
+          </aside>
+        </section>
+
+        <section class="store-grid" aria-label="Store launchers">
+          <article class="store-card">
+            <header>
+              <span>Cross category</span>
+              <h2>MarketSquare</h2>
+            </header>
+            <div class="body">
+              <p>
+                Marketplace browsing across electronics, fashion, home, travel,
+                appliances, books, beauty, sports, and toys.
+              </p>
+              <a
+                class="primary-link"
+                href="cross-category/index.html"
+                data-event="launcher_click"
+                data-store="cross_category"
+                data-destination="home"
+              >Open store</a>
+              <nav class="secondary-links" aria-label="MarketSquare quick links">
+                <a href="cross-category/category.html" data-event="launcher_click" data-store="cross_category" data-destination="category">Category</a>
+                <a href="cross-category/product.html?sku=cc-phone-001" data-event="launcher_click" data-store="cross_category" data-destination="product">Product</a>
+                <a href="cross-category/cart.html" data-event="launcher_click" data-store="cross_category" data-destination="cart">Cart</a>
+                <a href="cross-category/checkout.html" data-event="launcher_click" data-store="cross_category" data-destination="checkout">Checkout</a>
+              </nav>
+            </div>
+          </article>
+
+          <article class="store-card">
+            <header>
+              <span>Similar category</span>
+              <h2>BloomCart Beauty</h2>
+            </header>
+            <div class="body">
+              <p>
+                Beauty discovery flow for comparing foundations, lip colors, skin
+                prep, tools, finishes, and shade-specific products.
+              </p>
+              <a
+                class="primary-link"
+                href="similar-category/index.html"
+                data-event="launcher_click"
+                data-store="cosmetics"
+                data-destination="home"
+              >Open store</a>
+              <nav class="secondary-links" aria-label="BloomCart quick links">
+                <a href="similar-category/index.html?category=foundation" data-event="launcher_click" data-store="cosmetics" data-destination="category">Foundation</a>
+                <a href="similar-category/product.html?sku=bc-foundation-001" data-event="launcher_click" data-store="cosmetics" data-destination="product">Product</a>
+                <a href="similar-category/cart.html" data-event="launcher_click" data-store="cosmetics" data-destination="cart">Cart</a>
+                <a href="similar-category/checkout.html" data-event="launcher_click" data-store="cosmetics" data-destination="checkout">Checkout</a>
+              </nav>
+            </div>
+          </article>
+
+          <article class="store-card">
+            <header>
+              <span>Quick commerce</span>
+              <h2>FlashMart Grocery</h2>
+            </header>
+            <div class="body">
+              <p>
+                Grocery basket building with direct quantity controls, category
+                tiles, quick offers, and checkout for delivery details.
+              </p>
+              <a
+                class="primary-link"
+                href="quick-commerce/index.html"
+                data-event="launcher_click"
+                data-store="quick_commerce"
+                data-destination="home"
+              >Open store</a>
+              <nav class="secondary-links" aria-label="FlashMart quick links">
+                <a href="quick-commerce/index.html?category=breakfast" data-event="launcher_click" data-store="quick_commerce" data-destination="category">Breakfast</a>
+                <a href="quick-commerce/cart.html" data-event="launcher_click" data-store="quick_commerce" data-destination="cart">Cart</a>
+                <a href="quick-commerce/checkout.html" data-event="launcher_click" data-store="quick_commerce" data-destination="checkout">Checkout</a>
+              </nav>
+            </div>
+          </article>
+        </section>
+
+        <p class="note">
+          All links are relative to this file, so the launcher can be opened
+          directly from disk.
+        </p>
+      </main>
+    </div>
+  </body>
+</html>

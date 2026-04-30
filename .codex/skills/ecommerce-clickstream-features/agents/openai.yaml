@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ecommerce Clickstream Features"
+  short_description: "Prepare ecommerce clickstream feature tables"
+  default_prompt: "Use $ecommerce-clickstream-features to turn raw ecommerce clickstream events into training-ready behavioral features."
