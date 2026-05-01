@@ -12,6 +12,7 @@ and sorting by `event_index`.
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import time
 import zlib
@@ -28,10 +29,12 @@ SOURCE_DATASET = "rees46"
 DEFAULT_INPUT_DIR = Path("datasets/rees46")
 DEFAULT_OUTPUT_PATH = Path("training/sessionized_rees46_events.parquet")
 DEFAULT_BUCKET_DIR = Path("training/.sessionizer_buckets")
-DEFAULT_CHUNKSIZE = 250_000
-DEFAULT_NUM_BUCKETS = 128
+DEFAULT_CHUNKSIZE = 100_000
+DEFAULT_NUM_BUCKETS = 512
 DEFAULT_INACTIVITY_MINUTES = 30
 DEFAULT_PROGRESS_EVERY = 10
+DEFAULT_MEMORY_BUDGET_GB = 20.0
+BUCKET_CSV_TO_MEMORY_MULTIPLIER = 8.0
 
 REES46_USECOLS = [
     "event_time",
@@ -93,6 +96,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--num-buckets", type=int, default=DEFAULT_NUM_BUCKETS)
     parser.add_argument("--inactivity-minutes", type=float, default=DEFAULT_INACTIVITY_MINUTES)
     parser.add_argument(
+        "--memory-budget-gb",
+        type=float,
+        default=DEFAULT_MEMORY_BUDGET_GB,
+        help="Approximate RAM budget. A bucket is rejected if its CSV size may exceed this budget.",
+    )
+    parser.add_argument(
         "--progress-every",
         type=int,
         default=DEFAULT_PROGRESS_EVERY,
@@ -136,6 +145,36 @@ def _limit_chunk(chunk: pd.DataFrame, remaining: Optional[int]) -> tuple[pd.Data
     return chunk, remaining - len(chunk)
 
 
+def current_rss_mb() -> float:
+    status_path = Path("/proc/self/status")
+    if not status_path.exists():
+        return float("nan")
+    for line in status_path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("VmRSS:"):
+            parts = line.split()
+            if len(parts) >= 2:
+                return float(parts[1]) / 1024.0
+    return float("nan")
+
+
+def max_bucket_csv_bytes(memory_budget_gb: float) -> int:
+    budget_bytes = max(float(memory_budget_gb), 0.1) * (1024**3)
+    return int(budget_bytes / BUCKET_CSV_TO_MEMORY_MULTIPLIER)
+
+
+def check_bucket_memory_budget(bucket_path: Path, memory_budget_gb: float) -> None:
+    allowed_bytes = max_bucket_csv_bytes(memory_budget_gb)
+    size_bytes = bucket_path.stat().st_size
+    if size_bytes <= allowed_bytes:
+        return
+
+    raise RuntimeError(
+        f"{bucket_path} is {size_bytes / (1024**3):.2f} GiB, which may exceed "
+        f"the {memory_budget_gb:.1f} GiB RAM budget while sorting/sessionizing. "
+        "Rerun with a larger --num-buckets value, for example --num-buckets 1024."
+    )
+
+
 def iter_canonical_rees46_events(
     paths: Iterable[Path],
     chunksize: int,
@@ -153,7 +192,7 @@ def iter_canonical_rees46_events(
             out = pd.DataFrame(
                 {
                     "source_dataset": SOURCE_DATASET,
-                    "user_id": chunk["user_id"].astype("string"),
+                    "user_id": pd.to_numeric(chunk["user_id"], errors="coerce").astype("Int64"),
                     "event_ts": pd.to_datetime(chunk["event_time"], utc=True, errors="coerce"),
                     "event_type": chunk["event_type"].astype("string").str.lower(),
                     "product_id": pd.to_numeric(chunk["product_id"], errors="coerce").astype("Int64"),
@@ -169,6 +208,8 @@ def iter_canonical_rees46_events(
 
             out = out[out["event_type"].isin(["view", "cart", "purchase"])].copy()
             out = out.dropna(subset=["user_id", "event_ts", "product_id"])
+            out["user_id"] = out["user_id"].astype("int64")
+            out["product_id"] = out["product_id"].astype("int64")
             yield out[CANONICAL_COLUMNS]
 
             if remaining == 0:
@@ -214,7 +255,8 @@ def write_user_buckets(
             print(
                 "Bucket progress: "
                 f"chunks={chunk_index:,}, events={total_rows:,}, "
-                f"active_buckets={len(wrote_header):,}/{num_buckets:,}, elapsed={elapsed:,.1f}s",
+                f"active_buckets={len(wrote_header):,}/{num_buckets:,}, "
+                f"rss={current_rss_mb():,.0f} MB, elapsed={elapsed:,.1f}s",
                 flush=True,
             )
 
@@ -222,20 +264,26 @@ def write_user_buckets(
     print(
         "Bucket progress: "
         f"done chunks={chunk_index if 'chunk_index' in locals() else 0:,}, "
-        f"events={total_rows:,}, active_buckets={len(wrote_header):,}/{num_buckets:,}, elapsed={elapsed:,.1f}s",
+        f"events={total_rows:,}, active_buckets={len(wrote_header):,}/{num_buckets:,}, "
+        f"rss={current_rss_mb():,.0f} MB, elapsed={elapsed:,.1f}s",
         flush=True,
     )
     return total_rows
 
 
-def sessionize_bucket(bucket_path: Path, inactivity_seconds: float) -> tuple[pd.DataFrame, int, int]:
+def sessionize_bucket(
+    bucket_path: Path,
+    inactivity_seconds: float,
+    memory_budget_gb: float,
+) -> tuple[pd.DataFrame, int, int]:
+    check_bucket_memory_budget(bucket_path, memory_budget_gb)
     events = pd.read_csv(
         bucket_path,
         dtype={
             "source_dataset": "string",
-            "user_id": "string",
+            "user_id": "int64",
             "event_type": "string",
-            "product_id": "Int64",
+            "product_id": "int64",
             "category_id": "Int64",
             "category_code": "string",
             "brand": "string",
@@ -285,6 +333,7 @@ def sessionize_buckets(
     output_path: Path,
     inactivity_seconds: float,
     progress_every: int,
+    memory_budget_gb: float,
 ) -> tuple[int, int]:
     total_events = 0
     total_sessions = 0
@@ -298,6 +347,7 @@ def sessionize_buckets(
             sessionized_events, event_count, session_count = sessionize_bucket(
                 bucket_path=bucket_path,
                 inactivity_seconds=inactivity_seconds,
+                memory_budget_gb=memory_budget_gb,
             )
             if not sessionized_events.empty:
                 table = pa.Table.from_pandas(sessionized_events, preserve_index=False)
@@ -312,7 +362,8 @@ def sessionize_buckets(
                     "Sessionize progress: "
                     f"buckets={bucket_index:,}/{len(bucket_paths):,}, "
                     f"events={total_events:,}, sessions={total_sessions:,}, "
-                    f"last_bucket={bucket_path.name}, elapsed={elapsed:,.1f}s",
+                    f"last_bucket={bucket_path.name}, rss={current_rss_mb():,.0f} MB, "
+                    f"elapsed={elapsed:,.1f}s",
                     flush=True,
                 )
     finally:
@@ -323,7 +374,8 @@ def sessionize_buckets(
     print(
         "Sessionize progress: "
         f"done buckets={len(bucket_paths):,}/{len(bucket_paths):,}, "
-        f"events={total_events:,}, sessions={total_sessions:,}, elapsed={elapsed:,.1f}s",
+        f"events={total_events:,}, sessions={total_sessions:,}, "
+        f"rss={current_rss_mb():,.0f} MB, elapsed={elapsed:,.1f}s",
         flush=True,
     )
     return total_events, total_sessions
@@ -345,10 +397,20 @@ def main() -> None:
     args = parse_args()
     inactivity_seconds = float(args.inactivity_minutes) * 60.0
     progress_every = max(int(args.progress_every), 0)
+    memory_budget_gb = max(float(args.memory_budget_gb), 0.1)
+    num_buckets = max(int(args.num_buckets), 1)
     paths = discover_rees46_files(args.input_dir)
     prepare_outputs(args.output, args.bucket_dir, args.overwrite)
 
     print("Sessionization rule: new session after > %.0f seconds of user inactivity." % inactivity_seconds)
+    print(
+        "Memory guard: "
+        f"budget={memory_budget_gb:.1f} GiB, num_buckets={num_buckets:,}, "
+        f"chunksize={max(int(args.chunksize), 1):,}, "
+        f"max_bucket_csv={max_bucket_csv_bytes(memory_budget_gb) / (1024**3):.2f} GiB, "
+        f"pid={os.getpid()}",
+        flush=True,
+    )
     print("Input files:")
     for path in paths:
         print(f"  - {path}")
@@ -361,7 +423,7 @@ def main() -> None:
     loaded_events = write_user_buckets(
         chunks=chunks,
         bucket_dir=args.bucket_dir,
-        num_buckets=max(int(args.num_buckets), 1),
+        num_buckets=num_buckets,
         progress_every=progress_every,
     )
     print(f"Canonical events bucketed: {loaded_events:,}")
@@ -371,6 +433,7 @@ def main() -> None:
         output_path=args.output,
         inactivity_seconds=inactivity_seconds,
         progress_every=progress_every,
+        memory_budget_gb=memory_budget_gb,
     )
     print(f"Sessionized events written: {sessionized_events:,}")
     print(f"Sessions written: {sessions:,}")
