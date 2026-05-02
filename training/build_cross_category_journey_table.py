@@ -17,9 +17,15 @@ from __future__ import annotations
 
 import argparse
 import math
+import multiprocessing as mp
+import os
+import shutil
+import tempfile
+import time
 import zlib
 from bisect import bisect_right, insort
 from collections import defaultdict, deque
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Deque, Dict, Iterable, Iterator, List, Optional, Sequence, Set, Tuple
@@ -33,6 +39,7 @@ JOURNEY_DAYS = 21
 JOURNEY_SECONDS = JOURNEY_DAYS * 24 * 60 * 60
 DWELL_CAP_SEC = 300.0
 SIMILAR_DWELL_CAP_SEC = 120.0
+DEFAULT_WORKERS = min(8, max(os.cpu_count() or 1, 1))
 
 INPUT_COLUMNS = [
     "source_dataset",
@@ -219,6 +226,47 @@ class SessionLabelContext:
     any_funnel_positions: List[int]
 
 
+@dataclass
+class RowGroupResult:
+    row_group_idx: int
+    event_count: int
+    user_count: int
+    session_count: int
+    emitted_rows: int
+    elapsed_sec: float
+    rss_mb: float
+    part_path: Optional[str] = None
+    label_purchase_positive: int = 0
+    label_exit_positive: int = 0
+    label_frustration_positive: int = 0
+    label_intent_positive: int = 0
+    label_cart_abandonment_positive: int = 0
+
+
+@dataclass
+class BuildTotals:
+    event_count: int = 0
+    user_count: int = 0
+    session_count: int = 0
+    emitted_rows: int = 0
+    label_purchase_positive: int = 0
+    label_exit_positive: int = 0
+    label_frustration_positive: int = 0
+    label_intent_positive: int = 0
+    label_cart_abandonment_positive: int = 0
+
+    def add(self, result: RowGroupResult) -> None:
+        self.event_count += result.event_count
+        self.user_count += result.user_count
+        self.session_count += result.session_count
+        self.emitted_rows += result.emitted_rows
+        self.label_purchase_positive += result.label_purchase_positive
+        self.label_exit_positive += result.label_exit_positive
+        self.label_frustration_positive += result.label_frustration_positive
+        self.label_intent_positive += result.label_intent_positive
+        self.label_cart_abandonment_positive += result.label_cart_abandonment_positive
+
+
 def _safe_log1p(value: float) -> float:
     if value is None or pd.isna(value):
         return float("nan")
@@ -266,6 +314,71 @@ def _quantile_sorted(values: Sequence[float], q: float) -> float:
         return float(values[lo])
     frac = pos - lo
     return float(values[lo] + (values[hi] - values[lo]) * frac)
+
+
+def _current_rss_mb() -> float:
+    status_path = Path("/proc/self/status")
+    if not status_path.exists():
+        return float("nan")
+    for line in status_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        if line.startswith("VmRSS:"):
+            parts = line.split()
+            if len(parts) >= 2:
+                return float(parts[1]) / 1024.0
+    return float("nan")
+
+
+def _format_rate(numerator: int, denominator: int) -> str:
+    if denominator <= 0:
+        return "0.0000"
+    return f"{numerator / denominator:.4f}"
+
+
+def _print_build_config(
+    input_path: Path,
+    output: Path,
+    observation_end_ts: pd.Timestamp,
+    start: int,
+    stop: int,
+    total_row_groups: int,
+    row_policy: str,
+    sample_view_stride: int,
+    workers: int,
+    batch_row_groups: int,
+    drop_censored_purchase_labels: bool,
+) -> None:
+    print(f"Input: {input_path}")
+    print(f"Output: {output}")
+    print(f"Observation end: {observation_end_ts}")
+    print(f"Row groups: processing {start:,}..{stop - 1:,} of {total_row_groups:,}")
+    print(f"Row policy: {row_policy}, sample_view_stride={sample_view_stride}")
+    print(f"Workers: {workers:,} (host CPUs: {os.cpu_count() or 1:,})")
+    print(f"Batch row groups: {batch_row_groups:,}")
+    print(f"Drop censored purchase labels: {drop_censored_purchase_labels}")
+    print(f"Initial RSS: {_current_rss_mb():,.0f} MB")
+
+
+def _print_row_group_result(
+    result: RowGroupResult,
+    total_row_groups: int,
+    totals: BuildTotals,
+    started_at: float,
+    prefix: str = "Processed",
+) -> None:
+    elapsed_total = max(time.monotonic() - started_at, 0.001)
+    rows_per_sec = result.emitted_rows / max(result.elapsed_sec, 0.001)
+    print(
+        f"{prefix} row group {result.row_group_idx + 1:,}/{total_row_groups:,}: "
+        f"events={result.event_count:,}, users={result.user_count:,}, sessions={result.session_count:,}, "
+        f"emitted={result.emitted_rows:,}, "
+        f"labels[purchase={result.label_purchase_positive:,}, exit={result.label_exit_positive:,}, "
+        f"intent={result.label_intent_positive:,}, frustration={result.label_frustration_positive:,}, "
+        f"abandon={result.label_cart_abandonment_positive:,}], "
+        f"elapsed={result.elapsed_sec:,.1f}s, rows/s={rows_per_sec:,.0f}, worker_rss={result.rss_mb:,.0f} MB, "
+        f"total_written={totals.emitted_rows:,}, total_elapsed={elapsed_total / 60.0:,.1f}m, "
+        f"parent_rss={_current_rss_mb():,.0f} MB",
+        flush=True,
+    )
 
 
 def _stable_sample_keep(*parts: object, stride: int) -> bool:
@@ -950,16 +1063,76 @@ def _process_user(
     return rows
 
 
-def _write_batch(
-    rows: List[Dict[str, object]],
+def _frame_label_counts(frame: pd.DataFrame) -> Tuple[int, int, int, int, int]:
+    if frame.empty:
+        return (0, 0, 0, 0, 0)
+    return (
+        int(frame["label_purchase_target_sku"].sum()),
+        int(frame["label_exit_60s"].sum()),
+        int(frame["label_frustration_proxy"].sum()),
+        int(frame["label_session_intent"].sum()),
+        int(frame["label_cart_abandonment"].sum()),
+    )
+
+
+def _process_row_group_to_frame(
+    input_path: Path,
+    row_group_idx: int,
+    observation_end_ts: pd.Timestamp,
+    row_policy: str,
+    sample_view_stride: int,
+    fast_mode: bool,
+    drop_censored_purchase_labels: bool,
+) -> Tuple[pd.DataFrame, RowGroupResult]:
+    started_at = time.monotonic()
+    parquet_file = pq.ParquetFile(input_path)
+    table = parquet_file.read_row_group(row_group_idx, columns=INPUT_COLUMNS)
+    events = _prepare_row_group(table)
+
+    user_count = int(events["user_id"].nunique()) if not events.empty else 0
+    session_count = int(events.groupby(["user_id", "session_id"], sort=False).ngroups) if not events.empty else 0
+    rows: List[Dict[str, object]] = []
+    for _, user_events in _iter_user_event_groups(events):
+        rows.extend(
+            _process_user(
+                user_events=user_events,
+                observation_end_ts=observation_end_ts,
+                row_policy=row_policy,
+                sample_view_stride=sample_view_stride,
+                fast_mode=fast_mode,
+                drop_censored_purchase_labels=drop_censored_purchase_labels,
+            )
+        )
+
+    frame = pd.DataFrame(rows)
+    frame = frame.reindex(columns=SCHEMA_COLUMNS)
+    label_counts = _frame_label_counts(frame)
+    result = RowGroupResult(
+        row_group_idx=row_group_idx,
+        event_count=len(events),
+        user_count=user_count,
+        session_count=session_count,
+        emitted_rows=len(frame),
+        elapsed_sec=time.monotonic() - started_at,
+        rss_mb=_current_rss_mb(),
+        label_purchase_positive=label_counts[0],
+        label_exit_positive=label_counts[1],
+        label_frustration_positive=label_counts[2],
+        label_intent_positive=label_counts[3],
+        label_cart_abandonment_positive=label_counts[4],
+    )
+    return frame, result
+
+
+def _write_frame(
+    frame: pd.DataFrame,
     output: Path,
     output_format: str,
     writer: Optional[pq.ParquetWriter],
     append_csv_header: bool,
 ) -> Tuple[Optional[pq.ParquetWriter], bool, int]:
-    if not rows:
+    if frame.empty:
         return writer, append_csv_header, 0
-    frame = pd.DataFrame(rows)
     frame = frame.reindex(columns=SCHEMA_COLUMNS)
     if output_format == "csv":
         frame.to_csv(output, mode="a", header=append_csv_header, index=False)
@@ -972,6 +1145,126 @@ def _write_batch(
     return writer, append_csv_header, len(frame)
 
 
+def _write_batch(
+    rows: List[Dict[str, object]],
+    output: Path,
+    output_format: str,
+    writer: Optional[pq.ParquetWriter],
+    append_csv_header: bool,
+) -> Tuple[Optional[pq.ParquetWriter], bool, int]:
+    if not rows:
+        return writer, append_csv_header, 0
+    return _write_frame(
+        frame=pd.DataFrame(rows),
+        output=output,
+        output_format=output_format,
+        writer=writer,
+        append_csv_header=append_csv_header,
+    )
+
+
+def _process_row_group_to_part(
+    input_path: Path,
+    row_group_idx: int,
+    observation_end_ts: pd.Timestamp,
+    row_policy: str,
+    sample_view_stride: int,
+    fast_mode: bool,
+    drop_censored_purchase_labels: bool,
+    output_format: str,
+    part_dir: Path,
+) -> RowGroupResult:
+    pid = os.getpid()
+    started_at = time.monotonic()
+    print(f"[worker {pid}] start row_group={row_group_idx}", flush=True)
+    frame, result = _process_row_group_to_frame(
+        input_path=input_path,
+        row_group_idx=row_group_idx,
+        observation_end_ts=observation_end_ts,
+        row_policy=row_policy,
+        sample_view_stride=sample_view_stride,
+        fast_mode=fast_mode,
+        drop_censored_purchase_labels=drop_censored_purchase_labels,
+    )
+    if not frame.empty:
+        suffix = ".csv" if output_format == "csv" else ".parquet"
+        part_path = part_dir / f"part_rg_{row_group_idx:05d}{suffix}"
+        if output_format == "csv":
+            frame.to_csv(part_path, index=False)
+        else:
+            table = pa.Table.from_pandas(frame, preserve_index=False)
+            pq.write_table(table, part_path, compression="zstd")
+        result.part_path = str(part_path)
+    print(
+        f"[worker {pid}] done row_group={row_group_idx} emitted={result.emitted_rows:,} "
+        f"elapsed={time.monotonic() - started_at:,.1f}s rss={result.rss_mb:,.0f} MB",
+        flush=True,
+    )
+    return result
+
+
+def _append_csv_part(src: Path, dst: Path, include_header: bool) -> bool:
+    with src.open("r", encoding="utf-8") as reader:
+        header = reader.readline()
+        if not header:
+            return include_header
+        mode = "a" if dst.exists() else "w"
+        with dst.open(mode, encoding="utf-8") as writer:
+            if include_header:
+                writer.write(header)
+                include_header = False
+            for line in reader:
+                writer.write(line)
+    return include_header
+
+
+def _write_empty_output(output: Path, output_format: str) -> None:
+    empty = pd.DataFrame(columns=SCHEMA_COLUMNS)
+    if output_format == "csv":
+        empty.to_csv(output, index=False)
+        return
+    table = pa.Table.from_pandas(empty, preserve_index=False)
+    with pq.ParquetWriter(output, table.schema, compression="zstd") as empty_writer:
+        empty_writer.write_table(table)
+
+
+def _merge_part_outputs(
+    results: Sequence[RowGroupResult],
+    output: Path,
+    output_format: str,
+) -> int:
+    total_rows = 0
+    sorted_results = sorted(results, key=lambda result: result.row_group_idx)
+    if output_format == "csv":
+        include_header = True
+        for result in sorted_results:
+            if result.part_path is None:
+                continue
+            include_header = _append_csv_part(Path(result.part_path), output, include_header)
+            total_rows += result.emitted_rows
+        if total_rows == 0:
+            _write_empty_output(output, output_format)
+        return total_rows
+
+    writer: Optional[pq.ParquetWriter] = None
+    try:
+        for result in sorted_results:
+            if result.part_path is None:
+                continue
+            table = pq.read_table(result.part_path)
+            if writer is None:
+                writer = pq.ParquetWriter(output, table.schema, compression="zstd")
+            writer.write_table(table)
+            total_rows += result.emitted_rows
+    finally:
+        if writer is not None:
+            writer.close()
+
+    if total_rows == 0:
+        _write_empty_output(output, output_format)
+    return total_rows
+
+
 def build_journey_table(
     input_path: Path,
     output: Path,
@@ -980,6 +1273,9 @@ def build_journey_table(
     max_row_groups: Optional[int],
     row_group_start: int,
     batch_row_groups: int,
+    workers: int,
+    part_dir: Optional[Path],
+    keep_parts: bool,
     fast_mode: bool,
     drop_censored_purchase_labels: bool,
     overwrite: bool,
@@ -999,67 +1295,151 @@ def build_journey_table(
         raise ValueError(f"--row-group-start={start} is outside {total_row_groups} row groups")
 
     output_format = "csv" if output.suffix.lower() == ".csv" else "parquet"
+    requested_row_groups = max(stop - start, 0)
+    worker_count = max(1, min(int(workers), requested_row_groups))
     writer: Optional[pq.ParquetWriter] = None
     append_csv_header = True
-    total_rows = 0
-    pending_rows: List[Dict[str, object]] = []
     batch_row_groups = max(int(batch_row_groups), 1)
+    started_at = time.monotonic()
+    totals = BuildTotals()
 
-    print(f"Input: {input_path}")
-    print(f"Output: {output}")
-    print(f"Observation end: {observation_end_ts}")
-    print(f"Row groups: processing {start:,}..{stop - 1:,} of {total_row_groups:,}")
-    print(f"Row policy: {row_policy}, sample_view_stride={sample_view_stride}")
-    print(f"Drop censored purchase labels: {drop_censored_purchase_labels}")
+    _print_build_config(
+        input_path=input_path,
+        output=output,
+        observation_end_ts=observation_end_ts,
+        start=start,
+        stop=stop,
+        total_row_groups=total_row_groups,
+        row_policy=row_policy,
+        sample_view_stride=sample_view_stride,
+        workers=worker_count,
+        batch_row_groups=batch_row_groups,
+        drop_censored_purchase_labels=drop_censored_purchase_labels,
+    )
+
+    if worker_count > 1:
+        part_root_created = False
+        if part_dir is None:
+            part_root = Path(tempfile.mkdtemp(prefix="cross_category_journey_parts_", dir=str(output.parent)))
+            part_root_created = True
+        else:
+            part_root = part_dir / f"{output.stem}_parts_{int(time.time())}_{os.getpid()}"
+            part_root.mkdir(parents=True, exist_ok=False)
+        print(f"Parallel part directory: {part_root}")
+        print(
+            "Parallel mode: each worker writes one row-group part; parent merges parts in row-group order.",
+            flush=True,
+        )
+        results: List[RowGroupResult] = []
+        try:
+            mp_context = mp.get_context("fork")
+            with ProcessPoolExecutor(max_workers=worker_count, mp_context=mp_context) as executor:
+                future_map = {
+                    executor.submit(
+                        _process_row_group_to_part,
+                        input_path,
+                        row_group_idx,
+                        observation_end_ts,
+                        row_policy,
+                        sample_view_stride,
+                        fast_mode,
+                        drop_censored_purchase_labels,
+                        output_format,
+                        part_root,
+                    ): row_group_idx
+                    for row_group_idx in range(start, stop)
+                }
+                for future in as_completed(future_map):
+                    result = future.result()
+                    results.append(result)
+                    totals.add(result)
+                    _print_row_group_result(
+                        result=result,
+                        total_row_groups=total_row_groups,
+                        totals=totals,
+                        started_at=started_at,
+                        prefix="Completed",
+                    )
+
+            print(f"Merging {sum(1 for result in results if result.part_path):,} part file(s) -> {output}", flush=True)
+            merged_rows = _merge_part_outputs(results, output, output_format)
+            print(
+                "Build totals: "
+                f"events={totals.event_count:,}, users={totals.user_count:,}, sessions={totals.session_count:,}, "
+                f"rows={merged_rows:,}, "
+                f"label_rates[purchase={_format_rate(totals.label_purchase_positive, merged_rows)}, "
+                f"exit={_format_rate(totals.label_exit_positive, merged_rows)}, "
+                f"intent={_format_rate(totals.label_intent_positive, merged_rows)}, "
+                f"frustration={_format_rate(totals.label_frustration_positive, merged_rows)}, "
+                f"abandon={_format_rate(totals.label_cart_abandonment_positive, merged_rows)}], "
+                f"elapsed={(time.monotonic() - started_at) / 60.0:,.1f}m, rss={_current_rss_mb():,.0f} MB",
+                flush=True,
+            )
+            return merged_rows
+        finally:
+            if not keep_parts:
+                shutil.rmtree(part_root, ignore_errors=True)
+            elif part_root_created:
+                print(f"Kept generated part directory: {part_root}", flush=True)
 
     try:
+        pending_frames: List[pd.DataFrame] = []
         for row_group_idx in range(start, stop):
-            table = parquet_file.read_row_group(row_group_idx, columns=INPUT_COLUMNS)
-            events = _prepare_row_group(table)
-            row_group_rows = 0
-            for _, user_events in _iter_user_event_groups(events):
-                user_rows = _process_user(
-                    user_events=user_events,
-                    observation_end_ts=observation_end_ts,
-                    row_policy=row_policy,
-                    sample_view_stride=sample_view_stride,
-                    fast_mode=fast_mode,
-                    drop_censored_purchase_labels=drop_censored_purchase_labels,
-                )
-                row_group_rows += len(user_rows)
-                pending_rows.extend(user_rows)
+            frame, result = _process_row_group_to_frame(
+                input_path=input_path,
+                row_group_idx=row_group_idx,
+                observation_end_ts=observation_end_ts,
+                row_policy=row_policy,
+                sample_view_stride=sample_view_stride,
+                fast_mode=fast_mode,
+                drop_censored_purchase_labels=drop_censored_purchase_labels,
+            )
+            totals.add(result)
+            pending_frames.append(frame)
 
             should_flush = (row_group_idx - start + 1) % batch_row_groups == 0 or row_group_idx + 1 == stop
             if should_flush:
-                writer, append_csv_header, written = _write_batch(
-                    rows=pending_rows,
+                batch_frame = (
+                    pd.concat(pending_frames, ignore_index=True)
+                    if pending_frames
+                    else pd.DataFrame(columns=SCHEMA_COLUMNS)
+                )
+                writer, append_csv_header, _ = _write_frame(
+                    frame=batch_frame,
                     output=output,
                     output_format=output_format,
                     writer=writer,
                     append_csv_header=append_csv_header,
                 )
-                total_rows += written
-                pending_rows = []
+                pending_frames = []
 
-            print(
-                f"Processed row group {row_group_idx + 1:,}/{total_row_groups:,}: "
-                f"events={len(events):,}, emitted={row_group_rows:,}, total_written={total_rows:,}",
-                flush=True,
+            _print_row_group_result(
+                result=result,
+                total_row_groups=total_row_groups,
+                totals=totals,
+                started_at=started_at,
             )
     finally:
         if writer is not None:
             writer.close()
 
-    if total_rows == 0:
-        empty = pd.DataFrame(columns=SCHEMA_COLUMNS)
-        if output_format == "csv":
-            empty.to_csv(output, index=False)
-        else:
-            table = pa.Table.from_pandas(empty, preserve_index=False)
-            with pq.ParquetWriter(output, table.schema, compression="zstd") as empty_writer:
-                empty_writer.write_table(table)
+    if totals.emitted_rows == 0:
+        _write_empty_output(output, output_format)
 
-    return total_rows
+    print(
+        "Build totals: "
+        f"events={totals.event_count:,}, users={totals.user_count:,}, sessions={totals.session_count:,}, "
+        f"rows={totals.emitted_rows:,}, "
+        f"label_rates[purchase={_format_rate(totals.label_purchase_positive, totals.emitted_rows)}, "
+        f"exit={_format_rate(totals.label_exit_positive, totals.emitted_rows)}, "
+        f"intent={_format_rate(totals.label_intent_positive, totals.emitted_rows)}, "
+        f"frustration={_format_rate(totals.label_frustration_positive, totals.emitted_rows)}, "
+        f"abandon={_format_rate(totals.label_cart_abandonment_positive, totals.emitted_rows)}], "
+        f"elapsed={(time.monotonic() - started_at) / 60.0:,.1f}m, rss={_current_rss_mb():,.0f} MB",
+        flush=True,
+    )
+
+    return totals.emitted_rows
 
 
 def parse_args() -> argparse.Namespace:
@@ -1095,8 +1475,28 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--batch-row-groups",
         type=int,
-        default=4,
-        help="Flush output after this many row groups.",
+        default=1,
+        help="Flush output after this many row groups in single-worker mode (default: 1 for low memory).",
+    )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=DEFAULT_WORKERS,
+        help=(
+            "Parallel row-group workers. Default is min(8, CPU count), tuned for a 16 vCPU / 20 GB RAM VPS. "
+            "Use --workers 1 for single-process debugging."
+        ),
+    )
+    parser.add_argument(
+        "--part-dir",
+        type=Path,
+        default=None,
+        help="Optional parent directory for temporary parallel part files.",
+    )
+    parser.add_argument(
+        "--keep-parts",
+        action="store_true",
+        help="Keep temporary parallel part files after merging for debugging/resume workflows.",
     )
     parser.add_argument(
         "--fast-mode",
@@ -1122,6 +1522,9 @@ def main() -> None:
         max_row_groups=args.max_row_groups,
         row_group_start=args.row_group_start,
         batch_row_groups=args.batch_row_groups,
+        workers=args.workers,
+        part_dir=args.part_dir,
+        keep_parts=args.keep_parts,
         fast_mode=args.fast_mode,
         drop_censored_purchase_labels=not args.keep_censored_purchase_labels,
         overwrite=args.overwrite,
