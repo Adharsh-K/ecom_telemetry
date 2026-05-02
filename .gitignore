@@ -1,7 +1,14 @@
 datasets/
 
+# Generated training/data artifacts. Rebuild locally or on the VPS.
+training/*.parquet
+training/**/*.parquet
 *.csv
 *.zip
 *.parquet
 *.h5
 *.bin
+
+# Python generated files.
+__pycache__/
+*.py[cod]
