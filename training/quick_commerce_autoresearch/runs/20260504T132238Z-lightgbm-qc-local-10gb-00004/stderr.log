@@ -1,0 +1,3 @@
+[LightGBM] [Fatal] [CUDA] no CUDA-capable device is detected /home/adharshk/src/LightGBM/lightgbm-python/src/io/cuda/cuda_column_data.cpp 18
+
+ERROR: LightGBM CUDA probe failed. Repair the NVIDIA driver/CUDA toolkit and use a CUDA-enabled LightGBM build, or rerun with `--device cpu --allow-cpu-fallback` for an explicit CPU run.

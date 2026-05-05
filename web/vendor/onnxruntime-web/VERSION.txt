@@ -1,0 +1,3 @@
+onnxruntime-web 1.25.1
+source: npm pack onnxruntime-web
+files: ort.min.js plus wasm backend artifacts

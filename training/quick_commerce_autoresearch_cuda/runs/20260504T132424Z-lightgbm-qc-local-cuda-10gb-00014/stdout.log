@@ -1,0 +1,16 @@
+Process memory limit: 10.00 GiB via resource.RLIMIT_DATA
+Loading quick-commerce training rows: training/quick_commerce_training_table.parquet
+Session chronological split: train_sessions=6,229, validation_sessions=1,334, test_sessions=1,336; train <= 2018-02-03T07:25:17+00:00, validation <= 2018-08-07T20:54:54+00:00
+Training purchase_25pct_more from label_purchase_25pct_more: positive_rate=0.570805
+Training until validation scores don't improve for 40 rounds
+Early stopping, best iteration is:
+[1]	validation's binary_logloss: 0.671783	validation's auc: 0.818493	validation's average_precision: 0.795103
+purchase_25pct_more: validation_pr_auc=0.7951026408951662; onnx_ok=True; runtime_ok=True
+Training purchase_propensity from label_purchase_next: positive_rate=0.815523
+Training until validation scores don't improve for 40 rounds
+[50]	validation's binary_logloss: 0.460314	validation's auc: 0.629167	validation's average_precision: 0.868816
+Early stopping, best iteration is:
+[16]	validation's binary_logloss: 0.4665	validation's auc: 0.629856	validation's average_precision: 0.870583
+purchase_propensity: validation_pr_auc=0.8705831727866135; onnx_ok=True; runtime_ok=True
+Wrote quick-commerce LightGBM bundles to training/quick_commerce_autoresearch_cuda/runs/20260504T132424Z-lightgbm-qc-local-cuda-10gb-00014
+Shippable=True

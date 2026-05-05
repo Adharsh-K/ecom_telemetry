@@ -3,6 +3,7 @@
   const cart = window.CrossCategoryCart;
   const params = new URLSearchParams(window.location.search);
   const page = document.body.dataset.page;
+  const categoryPageSize = 24;
 
   function formatMoney(value) {
     return new Intl.NumberFormat("en-IN", {
@@ -174,6 +175,16 @@
     const categoryParam = params.get("category");
     const query = (params.get("q") || "").trim().toLowerCase();
     const selectedCategory = categoryById(categoryParam);
+    const grid = document.getElementById("results-grid");
+    const pagination = document.createElement("div");
+    let currentPage = 1;
+
+    pagination.id = "results-pagination";
+    pagination.className = "pagination-controls";
+    pagination.dataset.section = "results-pagination";
+    if (grid && !document.getElementById("results-pagination")) {
+      grid.insertAdjacentElement("afterend", pagination);
+    }
 
     if (selectedCategory) {
       const checkbox = document.querySelector(`input[name="category"][value="${selectedCategory.id}"]`);
@@ -193,7 +204,8 @@
       kicker.textContent = "Department";
     }
 
-    const update = () => {
+    const update = (options) => {
+      if (options && options.resetPage) currentPage = 1;
       const categories = readChecked("category");
       const brands = readChecked("brand");
       const price = readChecked("price")[0] || "all";
@@ -221,20 +233,47 @@
         return b.reviewCount + b.rating * 1000 - (a.reviewCount + a.rating * 1000);
       });
 
+      const totalResults = results.length;
+      const totalPages = Math.max(1, Math.ceil(totalResults / categoryPageSize));
+      currentPage = Math.min(Math.max(1, currentPage), totalPages);
+      const startIndex = totalResults ? (currentPage - 1) * categoryPageSize : 0;
+      const endIndex = Math.min(startIndex + categoryPageSize, totalResults);
+      const visibleResults = results.slice(startIndex, endIndex);
+
       document.getElementById("active-chips").innerHTML = `
-        <span>${results.length} results</span>
+        <span>${totalResults} results</span>
         ${categories.map((id) => `<span>${categoryById(id).label}</span>`).join("")}
         ${brands.map((brand) => `<span>${brand}</span>`).join("")}
       `;
-      document.getElementById("results-grid").innerHTML = results.length
-        ? results.map((product) => productCard(product)).join("")
+      grid.dataset.resultCount = String(totalResults);
+      grid.dataset.visibleCount = String(visibleResults.length);
+      grid.dataset.currentPage = String(currentPage);
+      grid.innerHTML = totalResults
+        ? visibleResults.map((product) => productCard(product)).join("")
         : `<div class="empty-state">No products match these filters. Clear a filter or try another category.</div>`;
+      pagination.innerHTML = `
+        <div class="pagination-range">${totalResults ? `Showing ${startIndex + 1}-${endIndex} of ${totalResults}` : "Showing 0 of 0"}</div>
+        <div class="pagination-buttons">
+          <button type="button" data-event="pagination_click" data-action="previous_page" ${currentPage <= 1 ? "disabled" : ""}>Previous</button>
+          <span>Page ${currentPage} of ${totalPages}</span>
+          <button type="button" data-event="pagination_click" data-action="next_page" ${currentPage >= totalPages ? "disabled" : ""}>Next</button>
+        </div>
+      `;
     };
 
-    document.getElementById("filters").addEventListener("change", update);
-    document.getElementById("sort-select").addEventListener("change", update);
+    pagination.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-action]");
+      if (!button || button.disabled) return;
+      if (button.dataset.action === "previous_page") currentPage -= 1;
+      if (button.dataset.action === "next_page") currentPage += 1;
+      update();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+
+    document.getElementById("filters").addEventListener("change", () => update({ resetPage: true }));
+    document.getElementById("sort-select").addEventListener("change", () => update({ resetPage: true }));
     update();
-    attachCartButtons(document.getElementById("results-grid"));
+    attachCartButtons(grid);
   }
 
   function renderProductPage() {
@@ -276,7 +315,7 @@
             <span>${discount(product)}% off</span>
           </div>
           <p class="muted">Inclusive of all taxes. Free delivery on eligible addresses. Easy returns vary by category.</p>
-          <div class="offer-grid">
+          <div class="offer-grid" data-section="offers">
             <button type="button" data-event="offer_click" data-action="bank_offer">Bank offer</button>
             <button type="button" data-event="offer_click" data-action="exchange_offer">Exchange option</button>
             <button type="button" data-event="offer_click" data-action="emi_offer">No-cost EMI</button>
@@ -292,14 +331,14 @@
       <section class="content-band detail-copy" data-section="long-description">
         <h2>Product description</h2>
         ${product.description.map((paragraph) => `<p>${paragraph}</p>`).join("")}
-        <div class="spec-grid">
+        <div class="spec-grid" data-section="specs">
           ${Object.entries(product.specs).map(([key, value]) => `
             <div data-event="spec_read" data-section="specs"><strong>${key}</strong><span>${value}</span></div>
           `).join("")}
         </div>
       </section>
 
-      <section class="content-band" data-section="customers-also-viewed">
+      <section class="content-band" data-section="related-products">
         <div class="section-title">
           <div>
             <p class="eyebrow">Exploration path</p>
@@ -441,8 +480,10 @@
     };
     items.onclick = (event) => {
       const remove = event.target.closest("[data-action='remove']");
-      if (!remove) return;
-      cart.remove(remove.dataset.sku);
+      const saveLater = event.target.closest("[data-action='save_later']");
+      const control = remove || saveLater;
+      if (!control) return;
+      cart.remove(control.dataset.sku);
       renderCartPage();
       setCartCount();
     };
@@ -454,7 +495,7 @@
     document.getElementById("checkout-summary").innerHTML = summaryHtml(lines, true);
     document.getElementById("checkout-form").addEventListener("submit", (event) => {
       event.preventDefault();
-      alert("Simulated order placed. Telemetry and worker scoring will be added in a later pass.");
+      alert("Simulated order placed. Edge telemetry captured checkout completion.");
     });
   }
 

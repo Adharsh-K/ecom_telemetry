@@ -1,0 +1,1416 @@
+{
+  "actual_training_device": "cuda",
+  "alias_bundles": [
+    {
+      "alias_target": "cart_purchase_propensity",
+      "path": "training/quick_commerce_autoresearch_cuda/runs/20260504T132455Z-lightgbm-qc-local-cuda-10gb-00025/cart_purchase_propensity",
+      "source_target": "purchase_propensity"
+    }
+  ],
+  "environment": {
+    "actual_training_device": "cuda",
+    "lightgbm_runtime_version": "4.6.0",
+    "nvcc": {
+      "command": [
+        "nvcc",
+        "--version"
+      ],
+      "ok": true,
+      "returncode": 0,
+      "stderr": "",
+      "stdout": "nvcc: NVIDIA (R) Cuda compiler driver\nCopyright (c) 2005-2026 NVIDIA Corporation\nBuilt on Thu_Mar_19_11:12:51_PM_PDT_2026\nCuda compilation tools, release 13.2, V13.2.78\nBuild cuda_13.2.r13.2/compiler.37668154_0"
+    },
+    "nvidia_smi": {
+      "command": [
+        "nvidia-smi"
+      ],
+      "ok": true,
+      "returncode": 0,
+      "stderr": "",
+      "stdout": "Mon May  4 18:54:58 2026       \n+-----------------------------------------------------------------------------------------+\n| NVIDIA-SMI 580.142                Driver Version: 580.142        CUDA Version: 13.0     |\n+-----------------------------------------+------------------------+----------------------+\n| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |\n| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |\n|                                         |                        |               MIG M. |\n|=========================================+========================+======================|\n|   0  NVIDIA GeForce RTX 4060 ...    Off |   00000000:01:00.0 Off |                  N/A |\n| N/A   52C    P0             27W /  120W |     157MiB /   8188MiB |      0%      Default |\n|                                         |                        |                  N/A |\n+-----------------------------------------+------------------------+----------------------+\n\n+-----------------------------------------------------------------------------------------+\n| Processes:                                                                              |\n|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |\n|        ID   ID                                                               Usage      |\n|=========================================================================================|\n|    0   N/A  N/A            5662      G   /usr/bin/gnome-shell                      2MiB |\n|    0   N/A  N/A          386181      C   python3                                 136MiB |\n+-----------------------------------------------------------------------------------------+"
+    },
+    "package_versions": {
+      "lightgbm": "4.6.0",
+      "numpy": "2.4.4",
+      "onnx": "1.21.0",
+      "onnxmltools": "1.16.0",
+      "onnxruntime": null,
+      "pandas": "3.0.2",
+      "pyarrow": "24.0.0",
+      "scikit-learn": "1.8.0"
+    },
+    "platform": "Linux-6.19.13-200.fc43.x86_64-x86_64-with-glibc2.42",
+    "python": "3.12.13"
+  },
+  "feature_cols": [
+    "cart_value_so_far",
+    "cart_item_count",
+    "cart_category_entropy",
+    "search_category_entropy",
+    "category_entropy",
+    "cart_velocity",
+    "events_count",
+    "view_count",
+    "cart_count",
+    "distinct_category_count",
+    "distinct_subcategory_count",
+    "session_duration_ms",
+    "seconds_since_prev_event",
+    "sim_hesitation_ms",
+    "sim_hesitation_event_count",
+    "sim_search_refinement_count",
+    "current_item_value",
+    "current_discount",
+    "current_profit",
+    "avg_discount_so_far",
+    "cart_profit_so_far",
+    "is_search_event",
+    "is_product_view_event",
+    "is_cart_event"
+  ],
+  "feature_count": 24,
+  "label_aliases": {
+    "cart_purchase_propensity": {
+      "alias_of_label": "label_purchase_next",
+      "alias_of_target": "purchase_propensity",
+      "label": "label_cart_purchase_propensity",
+      "label_cart_purchase_propensity_matches_label_purchase_next": true
+    }
+  },
+  "memory_limit": {
+    "actual_device": "cuda",
+    "applied": true,
+    "error": null,
+    "limit_bytes": 10737418240,
+    "mechanism": "resource.RLIMIT_DATA",
+    "requested_gb": 10.0
+  },
+  "models": {
+    "purchase_25pct_more": {
+      "actual_training_device": "cuda",
+      "aliases": [],
+      "artifact_sizes": {
+        "model.lightgbm.txt": 33990,
+        "model.onnx": 18533
+      },
+      "best_iteration": 23,
+      "current_iteration": 23,
+      "description": "Probability that final purchased cart value is at least 25% above current cart value.",
+      "edge_size_preference_bytes": 2097152,
+      "edge_size_preference_met": true,
+      "elapsed_sec": 0.22597061400301754,
+      "feature_contract": {
+        "feature_count": 24,
+        "source": "training/build_quick_commerce_session_table.py::FEATURE_COLUMNS + event flags"
+      },
+      "label": "label_purchase_25pct_more",
+      "metrics": {
+        "test": {
+          "all": {
+            "brier_score": 0.16208955066022032,
+            "expected_calibration_error_10_bin": 0.0926104231084038,
+            "lift_at_10pct": 1.4825560849591168,
+            "lift_at_1pct": 1.548592892916766,
+            "lift_at_5pct": 1.4955751495210463,
+            "log_loss": 0.507095325886054,
+            "positive_count": 2396,
+            "positive_rate": 0.5842477444525725,
+            "pr_auc": 0.8063383883545475,
+            "roc_auc": 0.8116583602191336,
+            "row_count": 4101
+          },
+          "cart_nonempty_rows": {
+            "brier_score": 0.12974337354700397,
+            "expected_calibration_error_10_bin": 0.13346713607350338,
+            "lift_at_10pct": 2.97201196972364,
+            "lift_at_1pct": 2.8721124077161226,
+            "lift_at_5pct": 2.933573249362723,
+            "log_loss": 0.4363840125797228,
+            "positive_count": 494,
+            "positive_rate": 0.3072139303482587,
+            "pr_auc": 0.7229576442521406,
+            "roc_auc": 0.8157013425013993,
+            "row_count": 1608
+          },
+          "cart_rows": {
+            "brier_score": 0.13269475652023013,
+            "expected_calibration_error_10_bin": 0.12434864738219131,
+            "lift_at_10pct": 1.0616804733727812,
+            "lift_at_1pct": 1.134274010013655,
+            "lift_at_5pct": 1.1702827087442473,
+            "log_loss": 0.44294855149978934,
+            "positive_count": 169,
+            "positive_rate": 0.13563402889245585,
+            "pr_auc": 0.1373613838496804,
+            "roc_auc": 0.5072082763319105,
+            "row_count": 1246
+          },
+          "early_session_rows": {
+            "brier_score": 0.20731538532750307,
+            "expected_calibration_error_10_bin": 0.0467523982298923,
+            "lift_at_10pct": 1.0483858310968817,
+            "lift_at_1pct": 1.2041460117169895,
+            "lift_at_5pct": 1.090321264340757,
+            "log_loss": 0.6055408466149956,
+            "positive_count": 951,
+            "positive_rate": 0.7118263473053892,
+            "pr_auc": 0.7118263473053892,
+            "roc_auc": 0.5,
+            "row_count": 1336
+          },
+          "product_view_rows": {
+            "brier_score": 0.1476963187643705,
+            "expected_calibration_error_10_bin": 0.09927790461422616,
+            "lift_at_10pct": 1.0642857142857143,
+            "lift_at_1pct": 1.0262755102040815,
+            "lift_at_5pct": 1.0564600840336134,
+            "log_loss": 0.4756445410099935,
+            "positive_count": 1120,
+            "positive_rate": 0.8351976137211037,
+            "pr_auc": 0.8525311641560124,
+            "roc_auc": 0.5179096638655462,
+            "row_count": 1341
+          },
+          "search_rows": {
+            "brier_score": 0.1990296018298124,
+            "expected_calibration_error_10_bin": 0.06058471627587611,
+            "lift_at_10pct": 1.1877050349450864,
+            "lift_at_1pct": 1.196702800361337,
+            "lift_at_5pct": 1.2057005657775877,
+            "log_loss": 0.5877441920710492,
+            "positive_count": 1107,
+            "positive_rate": 0.7311756935270806,
+            "pr_auc": 0.7477112935513959,
+            "roc_auc": 0.5296804565097247,
+            "row_count": 1514
+          }
+        },
+        "train": {
+          "all": {
+            "brier_score": 0.15581129818311362,
+            "expected_calibration_error_10_bin": 0.1051231375919707,
+            "lift_at_10pct": 1.5811841978170578,
+            "lift_at_1pct": 1.7444641319878242,
+            "lift_at_5pct": 1.603399980681928,
+            "log_loss": 0.49322694544086504,
+            "positive_count": 10353,
+            "positive_rate": 0.5669769989047098,
+            "pr_auc": 0.8245845274405067,
+            "roc_auc": 0.8337187969128856,
+            "row_count": 18260
+          },
+          "cart_nonempty_rows": {
+            "brier_score": 0.11442375266399245,
+            "expected_calibration_error_10_bin": 0.160860068930421,
+            "lift_at_10pct": 4.352963857955654,
+            "lift_at_1pct": 4.794778825235678,
+            "lift_at_5pct": 4.577492775753699,
+            "log_loss": 0.40259052035259113,
+            "positive_count": 1379,
+            "positive_rate": 0.20856019358741681,
+            "pr_auc": 0.7042005051062303,
+            "roc_auc": 0.8263722704702002,
+            "row_count": 6612
+          },
+          "cart_rows": {
+            "brier_score": 0.10908758488853051,
+            "expected_calibration_error_10_bin": 0.17357904782422287,
+            "lift_at_10pct": 1.2131697019679646,
+            "lift_at_1pct": 1.44586820083682,
+            "lift_at_5pct": 1.1692219385828435,
+            "log_loss": 0.39150571037120235,
+            "positive_count": 478,
+            "positive_rate": 0.08645324651835776,
+            "pr_auc": 0.09305781229853308,
+            "roc_auc": 0.5354900931005833,
+            "row_count": 5529
+          },
+          "early_session_rows": {
+            "brier_score": 0.2045045073610457,
+            "expected_calibration_error_10_bin": 0.05526639447884585,
+            "lift_at_10pct": 1.00496458289884,
+            "lift_at_1pct": 1.0136302050721484,
+            "lift_at_5pct": 1.0367250404301886,
+            "log_loss": 0.5997003433363532,
+            "positive_count": 4487,
+            "positive_rate": 0.7203403435543426,
+            "pr_auc": 0.7203403435543426,
+            "roc_auc": 0.5,
+            "row_count": 6229
+          },
+          "product_view_rows": {
+            "brier_score": 0.14753881758086357,
+            "expected_calibration_error_10_bin": 0.09623562296675349,
+            "lift_at_10pct": 1.1136100104416005,
+            "lift_at_1pct": 1.2022155085599195,
+            "lift_at_5pct": 1.1499452690573142,
+            "log_loss": 0.4748046952875892,
+            "positive_count": 4965,
+            "positive_rate": 0.8317976210420506,
+            "pr_auc": 0.882282376463184,
+            "roc_auc": 0.6087997456297669,
+            "row_count": 5969
+          },
+          "search_rows": {
+            "brier_score": 0.2013176346990232,
+            "expected_calibration_error_10_bin": 0.05699489847984407,
+            "lift_at_10pct": 1.094428216012298,
+            "lift_at_1pct": 1.3164310530729604,
+            "lift_at_5pct": 1.1781266333831983,
+            "log_loss": 0.5926618936610766,
+            "positive_count": 4910,
+            "positive_rate": 0.7261165335699498,
+            "pr_auc": 0.7411046987362161,
+            "roc_auc": 0.5168236133777322,
+            "row_count": 6762
+          }
+        },
+        "validation": {
+          "all": {
+            "brier_score": 0.15773483329951668,
+            "expected_calibration_error_10_bin": 0.10321236190581376,
+            "lift_at_10pct": 1.4621409921671018,
+            "lift_at_1pct": 1.566579634464752,
+            "lift_at_5pct": 1.4969538729329852,
+            "log_loss": 0.4977276227674833,
+            "positive_count": 2298,
+            "positive_rate": 0.5745,
+            "pr_auc": 0.8029759344337928,
+            "roc_auc": 0.818617502165578,
+            "row_count": 4000
+          },
+          "cart_nonempty_rows": {
+            "brier_score": 0.11947350953094428,
+            "expected_calibration_error_10_bin": 0.155254887856268,
+            "lift_at_10pct": 3.634054054054054,
+            "lift_at_1pct": 3.4994594594594597,
+            "lift_at_5pct": 3.768648648648649,
+            "log_loss": 0.4140669058928447,
+            "positive_count": 370,
+            "positive_rate": 0.24765729585006693,
+            "pr_auc": 0.6933149618973278,
+            "roc_auc": 0.8152556025776666,
+            "row_count": 1494
+          },
+          "cart_rows": {
+            "brier_score": 0.11760550149636013,
+            "expected_calibration_error_10_bin": 0.1558123934350626,
+            "lift_at_10pct": 1.0227830127791402,
+            "lift_at_1pct": 0.7383403997577226,
+            "lift_at_5pct": 0.9441073964115141,
+            "log_loss": 0.410070332038416,
+            "positive_count": 127,
+            "positive_rate": 0.10418375717801477,
+            "pr_auc": 0.1047272433183112,
+            "roc_auc": 0.501604366761847,
+            "row_count": 1219
+          },
+          "early_session_rows": {
+            "brier_score": 0.20374571619647938,
+            "expected_calibration_error_10_bin": 0.05756473158417341,
+            "lift_at_10pct": 1.0223725769492784,
+            "lift_at_1pct": 1.0872851215174866,
+            "lift_at_5pct": 1.0740075555830804,
+            "log_loss": 0.5981237105770023,
+            "positive_count": 964,
+            "positive_rate": 0.7226386806596702,
+            "pr_auc": 0.7226386806596702,
+            "roc_auc": 0.5,
+            "row_count": 1334
+          },
+          "product_view_rows": {
+            "brier_score": 0.14985058666550052,
+            "expected_calibration_error_10_bin": 0.09535421080600824,
+            "lift_at_10pct": 1.0393717190234146,
+            "lift_at_1pct": 1.0315568940683515,
+            "lift_at_5pct": 1.1305446768324863,
+            "log_loss": 0.4804372942224157,
+            "positive_count": 1091,
+            "positive_rate": 0.8309215536938309,
+            "pr_auc": 0.8404847089740802,
+            "roc_auc": 0.5032101303870323,
+            "row_count": 1313
+          },
+          "search_rows": {
+            "brier_score": 0.1981092687889656,
+            "expected_calibration_error_10_bin": 0.06656271201473067,
+            "lift_at_10pct": 1.1095993953136811,
+            "lift_at_1pct": 1.268641975308642,
+            "lift_at_5pct": 1.193943943943944,
+            "log_loss": 0.5859813276574063,
+            "positive_count": 1080,
+            "positive_rate": 0.7356948228882834,
+            "pr_auc": 0.7485606795629706,
+            "roc_auc": 0.5178753818251242,
+            "row_count": 1468
+          }
+        }
+      },
+      "num_boost_round_limit": 450,
+      "onnx_export": {
+        "ok": true,
+        "path": "training/quick_commerce_autoresearch_cuda/runs/20260504T132455Z-lightgbm-qc-local-cuda-10gb-00025/purchase_25pct_more/model.onnx",
+        "size_bytes": 18533
+      },
+      "onnx_runtime_validation": {
+        "default_output_shapes": [
+          [
+            1
+          ],
+          [
+            1,
+            2
+          ]
+        ],
+        "input_name": "float_input",
+        "ok": true,
+        "output_names": [
+          "label",
+          "probabilities"
+        ],
+        "providers": [
+          "CPUExecutionProvider"
+        ],
+        "representative_output_shapes": [
+          [
+            1
+          ],
+          [
+            1,
+            2
+          ]
+        ]
+      },
+      "params": {
+        "bagging_fraction": 0.897,
+        "bagging_freq": 1,
+        "boosting_type": "gbdt",
+        "device_type": "cuda",
+        "feature_fraction": 0.942,
+        "feature_pre_filter": false,
+        "lambda_l1": 0.0,
+        "lambda_l2": 0.076994,
+        "learning_rate": 0.04351,
+        "max_depth": 4,
+        "metric": [
+          "binary_logloss",
+          "auc",
+          "average_precision"
+        ],
+        "min_data_in_leaf": 80,
+        "min_gain_to_split": 0.01,
+        "num_leaves": 11,
+        "objective": "binary",
+        "seed": 20260630,
+        "verbosity": -1
+      },
+      "profile": "local4060",
+      "shippable": true,
+      "target": "purchase_25pct_more"
+    },
+    "purchase_propensity": {
+      "actual_training_device": "cuda",
+      "aliases": [
+        "label_cart_purchase_propensity"
+      ],
+      "artifact_sizes": {
+        "model.lightgbm.txt": 30289,
+        "model.onnx": 16224
+      },
+      "best_iteration": 20,
+      "current_iteration": 20,
+      "description": "Probability that this quick-commerce session will still reach purchase.",
+      "edge_size_preference_bytes": 2097152,
+      "edge_size_preference_met": true,
+      "elapsed_sec": 0.23810491000767797,
+      "feature_contract": {
+        "feature_count": 24,
+        "source": "training/build_quick_commerce_session_table.py::FEATURE_COLUMNS + event flags"
+      },
+      "label": "label_purchase_next",
+      "metrics": {
+        "test": {
+          "all": {
+            "brier_score": 0.14360847233280263,
+            "expected_calibration_error_10_bin": 0.029422852937590473,
+            "lift_at_10pct": 1.1539504171788484,
+            "lift_at_1pct": 1.222354694485842,
+            "lift_at_5pct": 1.1926858912216225,
+            "log_loss": 0.45657542108251337,
+            "positive_count": 3355,
+            "positive_rate": 0.8180931480126798,
+            "pr_auc": 0.8842420529413896,
+            "roc_auc": 0.649958646811809,
+            "row_count": 4101
+          },
+          "cart_nonempty_rows": {
+            "brier_score": 0.08845591060107474,
+            "expected_calibration_error_10_bin": 0.04337809049173072,
+            "lift_at_10pct": 1.0860545540817244,
+            "lift_at_1pct": 1.106675843083276,
+            "lift_at_5pct": 1.0930131783538528,
+            "log_loss": 0.3228820730899544,
+            "positive_count": 1453,
+            "positive_rate": 0.9036069651741293,
+            "pr_auc": 0.9312369919641327,
+            "roc_auc": 0.57238638634194,
+            "row_count": 1608
+          },
+          "cart_rows": {
+            "brier_score": 0.08965001472141101,
+            "expected_calibration_error_10_bin": 0.03535074229329327,
+            "lift_at_10pct": 1.0917756010685664,
+            "lift_at_1pct": 1.1095280498664293,
+            "lift_at_5pct": 1.091916493519343,
+            "log_loss": 0.32531551851621116,
+            "positive_count": 1123,
+            "positive_rate": 0.9012841091492777,
+            "pr_auc": 0.9293858395403033,
+            "roc_auc": 0.5678387594205416,
+            "row_count": 1246
+          },
+          "early_session_rows": {
+            "brier_score": 0.2073282032552244,
+            "expected_calibration_error_10_bin": 0.046889280949570455,
+            "lift_at_10pct": 1.0483858310968817,
+            "lift_at_1pct": 1.2041460117169895,
+            "lift_at_5pct": 1.090321264340757,
+            "log_loss": 0.6062746246007692,
+            "positive_count": 951,
+            "positive_rate": 0.7118263473053892,
+            "pr_auc": 0.7118263473053892,
+            "roc_auc": 0.5,
+            "row_count": 1336
+          },
+          "product_view_rows": {
+            "brier_score": 0.13564089658122397,
+            "expected_calibration_error_10_bin": 0.009991983314612742,
+            "lift_at_10pct": 1.1322054021964976,
+            "lift_at_1pct": 1.1941228851291186,
+            "lift_at_5pct": 1.1238803624744644,
+            "log_loss": 0.4417751247101581,
+            "positive_count": 1123,
+            "positive_rate": 0.837434750186428,
+            "pr_auc": 0.8670757608576116,
+            "roc_auc": 0.5437046083965785,
+            "row_count": 1341
+          },
+          "search_rows": {
+            "brier_score": 0.19507264489994994,
+            "expected_calibration_error_10_bin": 0.04502187853739576,
+            "lift_at_10pct": 1.2035261734136964,
+            "lift_at_1pct": 1.3651938683498648,
+            "lift_at_5pct": 1.2753784822742158,
+            "log_loss": 0.5777095267845879,
+            "positive_count": 1109,
+            "positive_rate": 0.7324966974900925,
+            "pr_auc": 0.7609225849810775,
+            "roc_auc": 0.5472742655489875,
+            "row_count": 1514
+          }
+        },
+        "train": {
+          "all": {
+            "brier_score": 0.1458660276480052,
+            "expected_calibration_error_10_bin": 0.02914031921088952,
+            "lift_at_10pct": 1.169669265931702,
+            "lift_at_1pct": 1.2006503305283605,
+            "lift_at_5pct": 1.1804248453885453,
+            "log_loss": 0.462119522215769,
+            "positive_count": 14876,
+            "positive_rate": 0.8146768893756846,
+            "pr_auc": 0.8832773670196349,
+            "roc_auc": 0.6516452377478884,
+            "row_count": 18260
+          },
+          "cart_nonempty_rows": {
+            "brier_score": 0.095375142602153,
+            "expected_calibration_error_10_bin": 0.03653896950630861,
+            "lift_at_10pct": 1.0762985766512658,
+            "lift_at_1pct": 1.1202982039986447,
+            "lift_at_5pct": 1.0830677500893242,
+            "log_loss": 0.3394776800403173,
+            "positive_count": 5902,
+            "positive_rate": 0.8926194797338173,
+            "pr_auc": 0.9338038137990614,
+            "roc_auc": 0.6460234296323519,
+            "row_count": 6612
+          },
+          "cart_rows": {
+            "brier_score": 0.09053618064912747,
+            "expected_calibration_error_10_bin": 0.03554384027117041,
+            "lift_at_10pct": 1.0606882073451076,
+            "lift_at_1pct": 1.110910186859554,
+            "lift_at_5pct": 1.074815632051843,
+            "log_loss": 0.32791966280226015,
+            "positive_count": 4977,
+            "positive_rate": 0.9001627780792186,
+            "pr_auc": 0.9321742652437263,
+            "roc_auc": 0.6144363710750612,
+            "row_count": 5529
+          },
+          "early_session_rows": {
+            "brier_score": 0.2029227954782077,
+            "expected_calibration_error_10_bin": 0.03837528470061713,
+            "lift_at_10pct": 1.00496458289884,
+            "lift_at_1pct": 1.0136302050721484,
+            "lift_at_5pct": 1.0367250404301886,
+            "log_loss": 0.5965205576699433,
+            "positive_count": 4487,
+            "positive_rate": 0.7203403435543426,
+            "pr_auc": 0.7203403435543426,
+            "roc_auc": 0.5,
+            "row_count": 6229
+          },
+          "product_view_rows": {
+            "brier_score": 0.1375419143766911,
+            "expected_calibration_error_10_bin": 0.01150306036625882,
+            "lift_at_10pct": 1.1129339013061423,
+            "lift_at_1pct": 1.1993168575447057,
+            "lift_at_5pct": 1.167228112192339,
+            "log_loss": 0.445999485050694,
+            "positive_count": 4977,
+            "positive_rate": 0.833808008041548,
+            "pr_auc": 0.8788946344734929,
+            "roc_auc": 0.5922041795485037,
+            "row_count": 5969
+          },
+          "search_rows": {
+            "brier_score": 0.19845481146540675,
+            "expected_calibration_error_10_bin": 0.03947331685970748,
+            "lift_at_10pct": 1.1019064316183271,
+            "lift_at_1pct": 1.333424958768554,
+            "lift_at_5pct": 1.2036225291539162,
+            "log_loss": 0.5860786355750744,
+            "positive_count": 4922,
+            "positive_rate": 0.7278911564625851,
+            "pr_auc": 0.7439087400715908,
+            "roc_auc": 0.5184507667438122,
+            "row_count": 6762
+          }
+        },
+        "validation": {
+          "all": {
+            "brier_score": 0.14519352698941584,
+            "expected_calibration_error_10_bin": 0.022962754642185224,
+            "lift_at_10pct": 1.10805019895929,
+            "lift_at_1pct": 1.1937557392102847,
+            "lift_at_5pct": 1.1692684419957147,
+            "log_loss": 0.461194012995269,
+            "positive_count": 3267,
+            "positive_rate": 0.81675,
+            "pr_auc": 0.8729293249522094,
+            "roc_auc": 0.633236119097461,
+            "row_count": 4000
+          },
+          "cart_nonempty_rows": {
+            "brier_score": 0.09394264183142495,
+            "expected_calibration_error_10_bin": 0.03567009871545661,
+            "lift_at_10pct": 1.0636893203883495,
+            "lift_at_1pct": 1.1157580283793875,
+            "lift_at_5pct": 1.071127707244212,
+            "log_loss": 0.33723142439681114,
+            "positive_count": 1339,
+            "positive_rate": 0.8962516733601071,
+            "pr_auc": 0.9117479687143504,
+            "roc_auc": 0.527227830109133,
+            "row_count": 1494
+          },
+          "cart_rows": {
+            "brier_score": 0.09343333315431668,
+            "expected_calibration_error_10_bin": 0.031514573571505,
+            "lift_at_10pct": 1.0787125223103804,
+            "lift_at_1pct": 1.1152790484903934,
+            "lift_at_5pct": 1.0787125223103804,
+            "log_loss": 0.3357118743868402,
+            "positive_count": 1093,
+            "positive_rate": 0.896636587366694,
+            "pr_auc": 0.9083822823315679,
+            "roc_auc": 0.5069090460215804,
+            "row_count": 1219
+          },
+          "early_session_rows": {
+            "brier_score": 0.20173356402191472,
+            "expected_calibration_error_10_bin": 0.036076947595289566,
+            "lift_at_10pct": 1.0223725769492784,
+            "lift_at_1pct": 1.0872851215174866,
+            "lift_at_5pct": 1.0740075555830804,
+            "log_loss": 0.5938874658409773,
+            "positive_count": 964,
+            "positive_rate": 0.7226386806596702,
+            "pr_auc": 0.7226386806596702,
+            "roc_auc": 0.5,
+            "row_count": 1334
+          },
+          "product_view_rows": {
+            "brier_score": 0.1390971159950678,
+            "expected_calibration_error_10_bin": 0.005903499859202715,
+            "lift_at_10pct": 1.0829729130278076,
+            "lift_at_1pct": 1.2012808783165598,
+            "lift_at_5pct": 1.1284759766004049,
+            "log_loss": 0.450376757036659,
+            "positive_count": 1093,
+            "positive_rate": 0.8324447829398325,
+            "pr_auc": 0.8580375697922022,
+            "roc_auc": 0.5366921733344423,
+            "row_count": 1313
+          },
+          "search_rows": {
+            "brier_score": 0.193626949278629,
+            "expected_calibration_error_10_bin": 0.03574363589735476,
+            "lift_at_10pct": 1.1824778014813695,
+            "lift_at_1pct": 1.267468393462843,
+            "lift_at_5pct": 1.1928394629597219,
+            "log_loss": 0.5750671628844581,
+            "positive_count": 1081,
+            "positive_rate": 0.7363760217983651,
+            "pr_auc": 0.7543499665648864,
+            "roc_auc": 0.5324622860926456,
+            "row_count": 1468
+          }
+        }
+      },
+      "num_boost_round_limit": 450,
+      "onnx_export": {
+        "ok": true,
+        "path": "training/quick_commerce_autoresearch_cuda/runs/20260504T132455Z-lightgbm-qc-local-cuda-10gb-00025/purchase_propensity/model.onnx",
+        "size_bytes": 16224
+      },
+      "onnx_runtime_validation": {
+        "default_output_shapes": [
+          [
+            1
+          ],
+          [
+            1,
+            2
+          ]
+        ],
+        "input_name": "float_input",
+        "ok": true,
+        "output_names": [
+          "label",
+          "probabilities"
+        ],
+        "providers": [
+          "CPUExecutionProvider"
+        ],
+        "representative_output_shapes": [
+          [
+            1
+          ],
+          [
+            1,
+            2
+          ]
+        ]
+      },
+      "params": {
+        "bagging_fraction": 0.897,
+        "bagging_freq": 1,
+        "boosting_type": "gbdt",
+        "device_type": "cuda",
+        "feature_fraction": 0.942,
+        "feature_pre_filter": false,
+        "lambda_l1": 0.0,
+        "lambda_l2": 0.076994,
+        "learning_rate": 0.04351,
+        "max_depth": 4,
+        "metric": [
+          "binary_logloss",
+          "auc",
+          "average_precision"
+        ],
+        "min_data_in_leaf": 80,
+        "min_gain_to_split": 0.01,
+        "num_leaves": 11,
+        "objective": "binary",
+        "seed": 20260529,
+        "verbosity": -1
+      },
+      "profile": "local4060",
+      "shippable": true,
+      "target": "purchase_propensity"
+    }
+  },
+  "output_dir": "training/quick_commerce_autoresearch_cuda/runs/20260504T132455Z-lightgbm-qc-local-cuda-10gb-00025",
+  "parquet_info": {
+    "load_policy": "full",
+    "loaded_rows": 26361,
+    "max_rows": null,
+    "num_columns": 37,
+    "num_rows": 26361
+  },
+  "profile": "local4060",
+  "requested_device": "cuda",
+  "shippable": true,
+  "splits": {
+    "policy": "chronological_by_whole_session",
+    "row_counts": {
+      "test": 4101,
+      "train": 18260,
+      "validation": 4000
+    },
+    "session_counts": {
+      "test": 1336,
+      "train": 6229,
+      "validation": 1334
+    },
+    "train_end": "2018-02-03T07:25:17+00:00",
+    "validation_end": "2018-08-07T20:54:54+00:00"
+  },
+  "store": "quick_commerce",
+  "targets": {
+    "purchase_25pct_more": {
+      "actual_training_device": "cuda",
+      "aliases": [],
+      "artifact_sizes": {
+        "model.lightgbm.txt": 33990,
+        "model.onnx": 18533
+      },
+      "best_iteration": 23,
+      "current_iteration": 23,
+      "description": "Probability that final purchased cart value is at least 25% above current cart value.",
+      "edge_size_preference_bytes": 2097152,
+      "edge_size_preference_met": true,
+      "elapsed_sec": 0.22597061400301754,
+      "feature_contract": {
+        "feature_count": 24,
+        "source": "training/build_quick_commerce_session_table.py::FEATURE_COLUMNS + event flags"
+      },
+      "label": "label_purchase_25pct_more",
+      "metrics": {
+        "test": {
+          "all": {
+            "brier_score": 0.16208955066022032,
+            "expected_calibration_error_10_bin": 0.0926104231084038,
+            "lift_at_10pct": 1.4825560849591168,
+            "lift_at_1pct": 1.548592892916766,
+            "lift_at_5pct": 1.4955751495210463,
+            "log_loss": 0.507095325886054,
+            "positive_count": 2396,
+            "positive_rate": 0.5842477444525725,
+            "pr_auc": 0.8063383883545475,
+            "roc_auc": 0.8116583602191336,
+            "row_count": 4101
+          },
+          "cart_nonempty_rows": {
+            "brier_score": 0.12974337354700397,
+            "expected_calibration_error_10_bin": 0.13346713607350338,
+            "lift_at_10pct": 2.97201196972364,
+            "lift_at_1pct": 2.8721124077161226,
+            "lift_at_5pct": 2.933573249362723,
+            "log_loss": 0.4363840125797228,
+            "positive_count": 494,
+            "positive_rate": 0.3072139303482587,
+            "pr_auc": 0.7229576442521406,
+            "roc_auc": 0.8157013425013993,
+            "row_count": 1608
+          },
+          "cart_rows": {
+            "brier_score": 0.13269475652023013,
+            "expected_calibration_error_10_bin": 0.12434864738219131,
+            "lift_at_10pct": 1.0616804733727812,
+            "lift_at_1pct": 1.134274010013655,
+            "lift_at_5pct": 1.1702827087442473,
+            "log_loss": 0.44294855149978934,
+            "positive_count": 169,
+            "positive_rate": 0.13563402889245585,
+            "pr_auc": 0.1373613838496804,
+            "roc_auc": 0.5072082763319105,
+            "row_count": 1246
+          },
+          "early_session_rows": {
+            "brier_score": 0.20731538532750307,
+            "expected_calibration_error_10_bin": 0.0467523982298923,
+            "lift_at_10pct": 1.0483858310968817,
+            "lift_at_1pct": 1.2041460117169895,
+            "lift_at_5pct": 1.090321264340757,
+            "log_loss": 0.6055408466149956,
+            "positive_count": 951,
+            "positive_rate": 0.7118263473053892,
+            "pr_auc": 0.7118263473053892,
+            "roc_auc": 0.5,
+            "row_count": 1336
+          },
+          "product_view_rows": {
+            "brier_score": 0.1476963187643705,
+            "expected_calibration_error_10_bin": 0.09927790461422616,
+            "lift_at_10pct": 1.0642857142857143,
+            "lift_at_1pct": 1.0262755102040815,
+            "lift_at_5pct": 1.0564600840336134,
+            "log_loss": 0.4756445410099935,
+            "positive_count": 1120,
+            "positive_rate": 0.8351976137211037,
+            "pr_auc": 0.8525311641560124,
+            "roc_auc": 0.5179096638655462,
+            "row_count": 1341
+          },
+          "search_rows": {
+            "brier_score": 0.1990296018298124,
+            "expected_calibration_error_10_bin": 0.06058471627587611,
+            "lift_at_10pct": 1.1877050349450864,
+            "lift_at_1pct": 1.196702800361337,
+            "lift_at_5pct": 1.2057005657775877,
+            "log_loss": 0.5877441920710492,
+            "positive_count": 1107,
+            "positive_rate": 0.7311756935270806,
+            "pr_auc": 0.7477112935513959,
+            "roc_auc": 0.5296804565097247,
+            "row_count": 1514
+          }
+        },
+        "train": {
+          "all": {
+            "brier_score": 0.15581129818311362,
+            "expected_calibration_error_10_bin": 0.1051231375919707,
+            "lift_at_10pct": 1.5811841978170578,
+            "lift_at_1pct": 1.7444641319878242,
+            "lift_at_5pct": 1.603399980681928,
+            "log_loss": 0.49322694544086504,
+            "positive_count": 10353,
+            "positive_rate": 0.5669769989047098,
+            "pr_auc": 0.8245845274405067,
+            "roc_auc": 0.8337187969128856,
+            "row_count": 18260
+          },
+          "cart_nonempty_rows": {
+            "brier_score": 0.11442375266399245,
+            "expected_calibration_error_10_bin": 0.160860068930421,
+            "lift_at_10pct": 4.352963857955654,
+            "lift_at_1pct": 4.794778825235678,
+            "lift_at_5pct": 4.577492775753699,
+            "log_loss": 0.40259052035259113,
+            "positive_count": 1379,
+            "positive_rate": 0.20856019358741681,
+            "pr_auc": 0.7042005051062303,
+            "roc_auc": 0.8263722704702002,
+            "row_count": 6612
+          },
+          "cart_rows": {
+            "brier_score": 0.10908758488853051,
+            "expected_calibration_error_10_bin": 0.17357904782422287,
+            "lift_at_10pct": 1.2131697019679646,
+            "lift_at_1pct": 1.44586820083682,
+            "lift_at_5pct": 1.1692219385828435,
+            "log_loss": 0.39150571037120235,
+            "positive_count": 478,
+            "positive_rate": 0.08645324651835776,
+            "pr_auc": 0.09305781229853308,
+            "roc_auc": 0.5354900931005833,
+            "row_count": 5529
+          },
+          "early_session_rows": {
+            "brier_score": 0.2045045073610457,
+            "expected_calibration_error_10_bin": 0.05526639447884585,
+            "lift_at_10pct": 1.00496458289884,
+            "lift_at_1pct": 1.0136302050721484,
+            "lift_at_5pct": 1.0367250404301886,
+            "log_loss": 0.5997003433363532,
+            "positive_count": 4487,
+            "positive_rate": 0.7203403435543426,
+            "pr_auc": 0.7203403435543426,
+            "roc_auc": 0.5,
+            "row_count": 6229
+          },
+          "product_view_rows": {
+            "brier_score": 0.14753881758086357,
+            "expected_calibration_error_10_bin": 0.09623562296675349,
+            "lift_at_10pct": 1.1136100104416005,
+            "lift_at_1pct": 1.2022155085599195,
+            "lift_at_5pct": 1.1499452690573142,
+            "log_loss": 0.4748046952875892,
+            "positive_count": 4965,
+            "positive_rate": 0.8317976210420506,
+            "pr_auc": 0.882282376463184,
+            "roc_auc": 0.6087997456297669,
+            "row_count": 5969
+          },
+          "search_rows": {
+            "brier_score": 0.2013176346990232,
+            "expected_calibration_error_10_bin": 0.05699489847984407,
+            "lift_at_10pct": 1.094428216012298,
+            "lift_at_1pct": 1.3164310530729604,
+            "lift_at_5pct": 1.1781266333831983,
+            "log_loss": 0.5926618936610766,
+            "positive_count": 4910,
+            "positive_rate": 0.7261165335699498,
+            "pr_auc": 0.7411046987362161,
+            "roc_auc": 0.5168236133777322,
+            "row_count": 6762
+          }
+        },
+        "validation": {
+          "all": {
+            "brier_score": 0.15773483329951668,
+            "expected_calibration_error_10_bin": 0.10321236190581376,
+            "lift_at_10pct": 1.4621409921671018,
+            "lift_at_1pct": 1.566579634464752,
+            "lift_at_5pct": 1.4969538729329852,
+            "log_loss": 0.4977276227674833,
+            "positive_count": 2298,
+            "positive_rate": 0.5745,
+            "pr_auc": 0.8029759344337928,
+            "roc_auc": 0.818617502165578,
+            "row_count": 4000
+          },
+          "cart_nonempty_rows": {
+            "brier_score": 0.11947350953094428,
+            "expected_calibration_error_10_bin": 0.155254887856268,
+            "lift_at_10pct": 3.634054054054054,
+            "lift_at_1pct": 3.4994594594594597,
+            "lift_at_5pct": 3.768648648648649,
+            "log_loss": 0.4140669058928447,
+            "positive_count": 370,
+            "positive_rate": 0.24765729585006693,
+            "pr_auc": 0.6933149618973278,
+            "roc_auc": 0.8152556025776666,
+            "row_count": 1494
+          },
+          "cart_rows": {
+            "brier_score": 0.11760550149636013,
+            "expected_calibration_error_10_bin": 0.1558123934350626,
+            "lift_at_10pct": 1.0227830127791402,
+            "lift_at_1pct": 0.7383403997577226,
+            "lift_at_5pct": 0.9441073964115141,
+            "log_loss": 0.410070332038416,
+            "positive_count": 127,
+            "positive_rate": 0.10418375717801477,
+            "pr_auc": 0.1047272433183112,
+            "roc_auc": 0.501604366761847,
+            "row_count": 1219
+          },
+          "early_session_rows": {
+            "brier_score": 0.20374571619647938,
+            "expected_calibration_error_10_bin": 0.05756473158417341,
+            "lift_at_10pct": 1.0223725769492784,
+            "lift_at_1pct": 1.0872851215174866,
+            "lift_at_5pct": 1.0740075555830804,
+            "log_loss": 0.5981237105770023,
+            "positive_count": 964,
+            "positive_rate": 0.7226386806596702,
+            "pr_auc": 0.7226386806596702,
+            "roc_auc": 0.5,
+            "row_count": 1334
+          },
+          "product_view_rows": {
+            "brier_score": 0.14985058666550052,
+            "expected_calibration_error_10_bin": 0.09535421080600824,
+            "lift_at_10pct": 1.0393717190234146,
+            "lift_at_1pct": 1.0315568940683515,
+            "lift_at_5pct": 1.1305446768324863,
+            "log_loss": 0.4804372942224157,
+            "positive_count": 1091,
+            "positive_rate": 0.8309215536938309,
+            "pr_auc": 0.8404847089740802,
+            "roc_auc": 0.5032101303870323,
+            "row_count": 1313
+          },
+          "search_rows": {
+            "brier_score": 0.1981092687889656,
+            "expected_calibration_error_10_bin": 0.06656271201473067,
+            "lift_at_10pct": 1.1095993953136811,
+            "lift_at_1pct": 1.268641975308642,
+            "lift_at_5pct": 1.193943943943944,
+            "log_loss": 0.5859813276574063,
+            "positive_count": 1080,
+            "positive_rate": 0.7356948228882834,
+            "pr_auc": 0.7485606795629706,
+            "roc_auc": 0.5178753818251242,
+            "row_count": 1468
+          }
+        }
+      },
+      "num_boost_round_limit": 450,
+      "onnx_export": {
+        "ok": true,
+        "path": "training/quick_commerce_autoresearch_cuda/runs/20260504T132455Z-lightgbm-qc-local-cuda-10gb-00025/purchase_25pct_more/model.onnx",
+        "size_bytes": 18533
+      },
+      "onnx_runtime_validation": {
+        "default_output_shapes": [
+          [
+            1
+          ],
+          [
+            1,
+            2
+          ]
+        ],
+        "input_name": "float_input",
+        "ok": true,
+        "output_names": [
+          "label",
+          "probabilities"
+        ],
+        "providers": [
+          "CPUExecutionProvider"
+        ],
+        "representative_output_shapes": [
+          [
+            1
+          ],
+          [
+            1,
+            2
+          ]
+        ]
+      },
+      "params": {
+        "bagging_fraction": 0.897,
+        "bagging_freq": 1,
+        "boosting_type": "gbdt",
+        "device_type": "cuda",
+        "feature_fraction": 0.942,
+        "feature_pre_filter": false,
+        "lambda_l1": 0.0,
+        "lambda_l2": 0.076994,
+        "learning_rate": 0.04351,
+        "max_depth": 4,
+        "metric": [
+          "binary_logloss",
+          "auc",
+          "average_precision"
+        ],
+        "min_data_in_leaf": 80,
+        "min_gain_to_split": 0.01,
+        "num_leaves": 11,
+        "objective": "binary",
+        "seed": 20260630,
+        "verbosity": -1
+      },
+      "profile": "local4060",
+      "shippable": true,
+      "target": "purchase_25pct_more"
+    },
+    "purchase_propensity": {
+      "actual_training_device": "cuda",
+      "aliases": [
+        "label_cart_purchase_propensity"
+      ],
+      "artifact_sizes": {
+        "model.lightgbm.txt": 30289,
+        "model.onnx": 16224
+      },
+      "best_iteration": 20,
+      "current_iteration": 20,
+      "description": "Probability that this quick-commerce session will still reach purchase.",
+      "edge_size_preference_bytes": 2097152,
+      "edge_size_preference_met": true,
+      "elapsed_sec": 0.23810491000767797,
+      "feature_contract": {
+        "feature_count": 24,
+        "source": "training/build_quick_commerce_session_table.py::FEATURE_COLUMNS + event flags"
+      },
+      "label": "label_purchase_next",
+      "metrics": {
+        "test": {
+          "all": {
+            "brier_score": 0.14360847233280263,
+            "expected_calibration_error_10_bin": 0.029422852937590473,
+            "lift_at_10pct": 1.1539504171788484,
+            "lift_at_1pct": 1.222354694485842,
+            "lift_at_5pct": 1.1926858912216225,
+            "log_loss": 0.45657542108251337,
+            "positive_count": 3355,
+            "positive_rate": 0.8180931480126798,
+            "pr_auc": 0.8842420529413896,
+            "roc_auc": 0.649958646811809,
+            "row_count": 4101
+          },
+          "cart_nonempty_rows": {
+            "brier_score": 0.08845591060107474,
+            "expected_calibration_error_10_bin": 0.04337809049173072,
+            "lift_at_10pct": 1.0860545540817244,
+            "lift_at_1pct": 1.106675843083276,
+            "lift_at_5pct": 1.0930131783538528,
+            "log_loss": 0.3228820730899544,
+            "positive_count": 1453,
+            "positive_rate": 0.9036069651741293,
+            "pr_auc": 0.9312369919641327,
+            "roc_auc": 0.57238638634194,
+            "row_count": 1608
+          },
+          "cart_rows": {
+            "brier_score": 0.08965001472141101,
+            "expected_calibration_error_10_bin": 0.03535074229329327,
+            "lift_at_10pct": 1.0917756010685664,
+            "lift_at_1pct": 1.1095280498664293,
+            "lift_at_5pct": 1.091916493519343,
+            "log_loss": 0.32531551851621116,
+            "positive_count": 1123,
+            "positive_rate": 0.9012841091492777,
+            "pr_auc": 0.9293858395403033,
+            "roc_auc": 0.5678387594205416,
+            "row_count": 1246
+          },
+          "early_session_rows": {
+            "brier_score": 0.2073282032552244,
+            "expected_calibration_error_10_bin": 0.046889280949570455,
+            "lift_at_10pct": 1.0483858310968817,
+            "lift_at_1pct": 1.2041460117169895,
+            "lift_at_5pct": 1.090321264340757,
+            "log_loss": 0.6062746246007692,
+            "positive_count": 951,
+            "positive_rate": 0.7118263473053892,
+            "pr_auc": 0.7118263473053892,
+            "roc_auc": 0.5,
+            "row_count": 1336
+          },
+          "product_view_rows": {
+            "brier_score": 0.13564089658122397,
+            "expected_calibration_error_10_bin": 0.009991983314612742,
+            "lift_at_10pct": 1.1322054021964976,
+            "lift_at_1pct": 1.1941228851291186,
+            "lift_at_5pct": 1.1238803624744644,
+            "log_loss": 0.4417751247101581,
+            "positive_count": 1123,
+            "positive_rate": 0.837434750186428,
+            "pr_auc": 0.8670757608576116,
+            "roc_auc": 0.5437046083965785,
+            "row_count": 1341
+          },
+          "search_rows": {
+            "brier_score": 0.19507264489994994,
+            "expected_calibration_error_10_bin": 0.04502187853739576,
+            "lift_at_10pct": 1.2035261734136964,
+            "lift_at_1pct": 1.3651938683498648,
+            "lift_at_5pct": 1.2753784822742158,
+            "log_loss": 0.5777095267845879,
+            "positive_count": 1109,
+            "positive_rate": 0.7324966974900925,
+            "pr_auc": 0.7609225849810775,
+            "roc_auc": 0.5472742655489875,
+            "row_count": 1514
+          }
+        },
+        "train": {
+          "all": {
+            "brier_score": 0.1458660276480052,
+            "expected_calibration_error_10_bin": 0.02914031921088952,
+            "lift_at_10pct": 1.169669265931702,
+            "lift_at_1pct": 1.2006503305283605,
+            "lift_at_5pct": 1.1804248453885453,
+            "log_loss": 0.462119522215769,
+            "positive_count": 14876,
+            "positive_rate": 0.8146768893756846,
+            "pr_auc": 0.8832773670196349,
+            "roc_auc": 0.6516452377478884,
+            "row_count": 18260
+          },
+          "cart_nonempty_rows": {
+            "brier_score": 0.095375142602153,
+            "expected_calibration_error_10_bin": 0.03653896950630861,
+            "lift_at_10pct": 1.0762985766512658,
+            "lift_at_1pct": 1.1202982039986447,
+            "lift_at_5pct": 1.0830677500893242,
+            "log_loss": 0.3394776800403173,
+            "positive_count": 5902,
+            "positive_rate": 0.8926194797338173,
+            "pr_auc": 0.9338038137990614,
+            "roc_auc": 0.6460234296323519,
+            "row_count": 6612
+          },
+          "cart_rows": {
+            "brier_score": 0.09053618064912747,
+            "expected_calibration_error_10_bin": 0.03554384027117041,
+            "lift_at_10pct": 1.0606882073451076,
+            "lift_at_1pct": 1.110910186859554,
+            "lift_at_5pct": 1.074815632051843,
+            "log_loss": 0.32791966280226015,
+            "positive_count": 4977,
+            "positive_rate": 0.9001627780792186,
+            "pr_auc": 0.9321742652437263,
+            "roc_auc": 0.6144363710750612,
+            "row_count": 5529
+          },
+          "early_session_rows": {
+            "brier_score": 0.2029227954782077,
+            "expected_calibration_error_10_bin": 0.03837528470061713,
+            "lift_at_10pct": 1.00496458289884,
+            "lift_at_1pct": 1.0136302050721484,
+            "lift_at_5pct": 1.0367250404301886,
+            "log_loss": 0.5965205576699433,
+            "positive_count": 4487,
+            "positive_rate": 0.7203403435543426,
+            "pr_auc": 0.7203403435543426,
+            "roc_auc": 0.5,
+            "row_count": 6229
+          },
+          "product_view_rows": {
+            "brier_score": 0.1375419143766911,
+            "expected_calibration_error_10_bin": 0.01150306036625882,
+            "lift_at_10pct": 1.1129339013061423,
+            "lift_at_1pct": 1.1993168575447057,
+            "lift_at_5pct": 1.167228112192339,
+            "log_loss": 0.445999485050694,
+            "positive_count": 4977,
+            "positive_rate": 0.833808008041548,
+            "pr_auc": 0.8788946344734929,
+            "roc_auc": 0.5922041795485037,
+            "row_count": 5969
+          },
+          "search_rows": {
+            "brier_score": 0.19845481146540675,
+            "expected_calibration_error_10_bin": 0.03947331685970748,
+            "lift_at_10pct": 1.1019064316183271,
+            "lift_at_1pct": 1.333424958768554,
+            "lift_at_5pct": 1.2036225291539162,
+            "log_loss": 0.5860786355750744,
+            "positive_count": 4922,
+            "positive_rate": 0.7278911564625851,
+            "pr_auc": 0.7439087400715908,
+            "roc_auc": 0.5184507667438122,
+            "row_count": 6762
+          }
+        },
+        "validation": {
+          "all": {
+            "brier_score": 0.14519352698941584,
+            "expected_calibration_error_10_bin": 0.022962754642185224,
+            "lift_at_10pct": 1.10805019895929,
+            "lift_at_1pct": 1.1937557392102847,
+            "lift_at_5pct": 1.1692684419957147,
+            "log_loss": 0.461194012995269,
+            "positive_count": 3267,
+            "positive_rate": 0.81675,
+            "pr_auc": 0.8729293249522094,
+            "roc_auc": 0.633236119097461,
+            "row_count": 4000
+          },
+          "cart_nonempty_rows": {
+            "brier_score": 0.09394264183142495,
+            "expected_calibration_error_10_bin": 0.03567009871545661,
+            "lift_at_10pct": 1.0636893203883495,
+            "lift_at_1pct": 1.1157580283793875,
+            "lift_at_5pct": 1.071127707244212,
+            "log_loss": 0.33723142439681114,
+            "positive_count": 1339,
+            "positive_rate": 0.8962516733601071,
+            "pr_auc": 0.9117479687143504,
+            "roc_auc": 0.527227830109133,
+            "row_count": 1494
+          },
+          "cart_rows": {
+            "brier_score": 0.09343333315431668,
+            "expected_calibration_error_10_bin": 0.031514573571505,
+            "lift_at_10pct": 1.0787125223103804,
+            "lift_at_1pct": 1.1152790484903934,
+            "lift_at_5pct": 1.0787125223103804,
+            "log_loss": 0.3357118743868402,
+            "positive_count": 1093,
+            "positive_rate": 0.896636587366694,
+            "pr_auc": 0.9083822823315679,
+            "roc_auc": 0.5069090460215804,
+            "row_count": 1219
+          },
+          "early_session_rows": {
+            "brier_score": 0.20173356402191472,
+            "expected_calibration_error_10_bin": 0.036076947595289566,
+            "lift_at_10pct": 1.0223725769492784,
+            "lift_at_1pct": 1.0872851215174866,
+            "lift_at_5pct": 1.0740075555830804,
+            "log_loss": 0.5938874658409773,
+            "positive_count": 964,
+            "positive_rate": 0.7226386806596702,
+            "pr_auc": 0.7226386806596702,
+            "roc_auc": 0.5,
+            "row_count": 1334
+          },
+          "product_view_rows": {
+            "brier_score": 0.1390971159950678,
+            "expected_calibration_error_10_bin": 0.005903499859202715,
+            "lift_at_10pct": 1.0829729130278076,
+            "lift_at_1pct": 1.2012808783165598,
+            "lift_at_5pct": 1.1284759766004049,
+            "log_loss": 0.450376757036659,
+            "positive_count": 1093,
+            "positive_rate": 0.8324447829398325,
+            "pr_auc": 0.8580375697922022,
+            "roc_auc": 0.5366921733344423,
+            "row_count": 1313
+          },
+          "search_rows": {
+            "brier_score": 0.193626949278629,
+            "expected_calibration_error_10_bin": 0.03574363589735476,
+            "lift_at_10pct": 1.1824778014813695,
+            "lift_at_1pct": 1.267468393462843,
+            "lift_at_5pct": 1.1928394629597219,
+            "log_loss": 0.5750671628844581,
+            "positive_count": 1081,
+            "positive_rate": 0.7363760217983651,
+            "pr_auc": 0.7543499665648864,
+            "roc_auc": 0.5324622860926456,
+            "row_count": 1468
+          }
+        }
+      },
+      "num_boost_round_limit": 450,
+      "onnx_export": {
+        "ok": true,
+        "path": "training/quick_commerce_autoresearch_cuda/runs/20260504T132455Z-lightgbm-qc-local-cuda-10gb-00025/purchase_propensity/model.onnx",
+        "size_bytes": 16224
+      },
+      "onnx_runtime_validation": {
+        "default_output_shapes": [
+          [
+            1
+          ],
+          [
+            1,
+            2
+          ]
+        ],
+        "input_name": "float_input",
+        "ok": true,
+        "output_names": [
+          "label",
+          "probabilities"
+        ],
+        "providers": [
+          "CPUExecutionProvider"
+        ],
+        "representative_output_shapes": [
+          [
+            1
+          ],
+          [
+            1,
+            2
+          ]
+        ]
+      },
+      "params": {
+        "bagging_fraction": 0.897,
+        "bagging_freq": 1,
+        "boosting_type": "gbdt",
+        "device_type": "cuda",
+        "feature_fraction": 0.942,
+        "feature_pre_filter": false,
+        "lambda_l1": 0.0,
+        "lambda_l2": 0.076994,
+        "learning_rate": 0.04351,
+        "max_depth": 4,
+        "metric": [
+          "binary_logloss",
+          "auc",
+          "average_precision"
+        ],
+        "min_data_in_leaf": 80,
+        "min_gain_to_split": 0.01,
+        "num_leaves": 11,
+        "objective": "binary",
+        "seed": 20260529,
+        "verbosity": -1
+      },
+      "profile": "local4060",
+      "shippable": true,
+      "target": "purchase_propensity"
+    }
+  },
+  "targets_requested": [
+    "purchase_25pct_more",
+    "purchase_propensity"
+  ],
+  "training_table_path": "training/quick_commerce_training_table.parquet"
+}

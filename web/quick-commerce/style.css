@@ -719,6 +719,100 @@ textarea {
   font-weight: 950;
 }
 
+.edge-ai-panel {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 70;
+  width: min(360px, calc(100vw - 32px));
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid rgba(7, 86, 49, 0.18);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: 0 18px 44px rgba(7, 86, 49, 0.20);
+}
+
+.edge-ai-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: start;
+}
+
+.edge-ai-header span,
+.edge-score-grid span {
+  display: block;
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.edge-ai-header strong {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  color: #fff;
+  background: #7a4b0d;
+  font-size: 0.78rem;
+}
+
+.edge-ai-header strong[data-status="ready"] {
+  background: var(--brand);
+}
+
+.edge-ai-header strong[data-status="rules_only"],
+.edge-ai-header strong[data-status="worker_error"] {
+  background: var(--accent);
+}
+
+.edge-ai-header small {
+  color: var(--muted);
+  font-weight: 850;
+}
+
+.edge-score-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.edge-score-grid div {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--soft);
+}
+
+.edge-score-grid strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 1.25rem;
+}
+
+.edge-campaign {
+  padding: 10px;
+  border-radius: 8px;
+  color: #111;
+  background: var(--yellow);
+  font-weight: 950;
+}
+
+.edge-explanations {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.edge-explanations li + li {
+  margin-top: 5px;
+}
+
 @media (max-width: 1180px) {
   .product-grid,
   .recommendation-grid {
@@ -770,6 +864,11 @@ textarea {
 
   .mobile-cart-bar:not([hidden]) {
     display: flex;
+  }
+
+  .edge-ai-panel {
+    right: 12px;
+    bottom: 82px;
   }
 
   .field-grid {

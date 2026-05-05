@@ -742,6 +742,220 @@
     { id: "toys", label: "Toys & Games", copy: "Board games, puzzles and family activity products" }
   ];
 
+  const targetProductsPerCategory = 100;
+  const generatedPalette = [
+    "#1d4ed8",
+    "#047857",
+    "#b45309",
+    "#be123c",
+    "#6d28d9",
+    "#0f766e",
+    "#334155",
+    "#c2410c",
+    "#0369a1",
+    "#4d7c0f",
+    "#7c2d12",
+    "#4338ca"
+  ];
+  const generatedBlueprints = {
+    electronics: {
+      brands: ["Auralux", "NovaPixel", "WorkMate", "Canvas", "SoundNest", "FitPulse", "FramePro", "VoltEdge"],
+      nouns: ["5G Smartphone", "Ultrabook Laptop", "Noise-Canceling Earbuds", "Smartwatch", "Tablet", "Mirrorless Camera", "USB-C Hub", "Portable Monitor"],
+      features: ["fast charging", "AMOLED display", "travel-ready battery", "creator controls", "dual-device pairing", "compact metal body"],
+      basePrice: 2499,
+      priceSpread: 82000,
+      specs: ["Battery", "Display", "Connectivity", "Warranty"],
+      bullets: ["Reliable daily performance", "Compact setup", "Fast connectivity", "Easy warranty support"]
+    },
+    fashion: {
+      brands: ["StrideWay", "NorthPeak", "MetroCarry", "UrbanThread", "FitLoft", "ModeLane", "DailyDenim", "AuraWear"],
+      nouns: ["Running Shoes", "Rain Jacket", "Office Tote", "Travel Hoodie", "Cotton Shirt", "Slim Chinos", "Weekend Duffel", "Athleisure Joggers"],
+      features: ["breathable fabric", "travel pockets", "lightweight build", "workday comfort", "easy-care finish", "weather-friendly shell"],
+      basePrice: 699,
+      priceSpread: 6500,
+      specs: ["Material", "Fit", "Care", "Closure"],
+      bullets: ["Comfortable all day", "Easy to style", "Durable stitching", "Sale-ready value"]
+    },
+    home: {
+      brands: ["ErgoNest", "GlowDesk", "HydraSteel", "BrewBar", "HomeArc", "Nestiva", "PantryPro", "CasaGrid"],
+      nouns: ["Mesh Office Chair", "LED Desk Lamp", "Insulated Bottle", "Coffee Maker", "Storage Rack", "Cotton Bedsheet Set", "Dinnerware Set", "Floor Mat"],
+      features: ["space-saving design", "easy cleaning", "daily utility", "work-from-home fit", "family-size capacity", "sturdy finish"],
+      basePrice: 499,
+      priceSpread: 18000,
+      specs: ["Material", "Capacity", "Care", "Assembly"],
+      bullets: ["Useful daily upgrade", "Stable construction", "Easy maintenance", "Fits compact homes"]
+    },
+    travel: {
+      brands: ["TrailGrid", "PackPilot", "RoamEase", "TransitCo", "JetFold", "NomadNest", "CarryCore", "TripVault"],
+      nouns: ["Laptop Backpack", "Cabin Trolley", "Packing Cube Set", "Neck Pillow", "Travel Organizer", "Rain Cover", "Sling Bag", "Duffel Bag"],
+      features: ["anti-theft pockets", "cabin-friendly size", "water-resistant finish", "organized compartments", "lightweight frame", "quick-access storage"],
+      basePrice: 599,
+      priceSpread: 12000,
+      specs: ["Capacity", "Material", "Compartments", "Warranty"],
+      bullets: ["Trip-ready layout", "Light to carry", "Secure pockets", "Durable zippers"]
+    },
+    appliances: {
+      brands: ["CrispMate", "GrindPro", "FreshLock", "SteamEase", "KitchenArc", "PureBlend", "HeatHive", "DailyChef"],
+      nouns: ["Digital Air Fryer", "Mixer Grinder", "Container Set", "Steam Iron", "Induction Cooktop", "Hand Blender", "Electric Kettle", "Rice Cooker"],
+      features: ["preset controls", "easy-clean parts", "compact counter fit", "family capacity", "energy-efficient heating", "safety lock"],
+      basePrice: 899,
+      priceSpread: 16000,
+      specs: ["Power", "Capacity", "Controls", "Cleaning"],
+      bullets: ["Kitchen-friendly size", "Simple controls", "Easy cleanup", "Useful warranty"]
+    },
+    books: {
+      brands: ["HarborLeaf", "TablePress", "NoteCraft", "PageMint", "InkRiver", "StudyNest", "PlotHouse", "CraftLedger"],
+      nouns: ["Paperback Fiction", "Hardcover Cookbook", "Notebook Gift Set", "Exam Prep Guide", "Business Paperback", "Children's Activity Book", "Planner Journal", "Art Sketchbook"],
+      features: ["giftable cover", "clear layout", "thick paper", "reader-friendly format", "practice sections", "hardbound finish"],
+      basePrice: 199,
+      priceSpread: 1800,
+      specs: ["Format", "Pages", "Language", "Binding"],
+      bullets: ["Giftable format", "Clear print quality", "Useful reference", "Strong reader ratings"]
+    },
+    beauty: {
+      brands: ["DermaPure", "SunGuard", "StyleFlow", "GlowRitual", "SkinTheory", "AuraMist", "HairNest", "PurePetal"],
+      nouns: ["Vitamin C Serum", "SPF 50 Sunscreen", "Ionic Hair Dryer", "Hydrating Face Wash", "Niacinamide Gel", "Body Lotion", "Lip Care Duo", "Hair Serum"],
+      features: ["lightweight texture", "daily routine fit", "travel-friendly pack", "dermat-tested formula", "non-sticky finish", "salon-style accessory"],
+      basePrice: 249,
+      priceSpread: 4200,
+      specs: ["Quantity", "SkinType", "Use", "ShelfLife"],
+      bullets: ["Routine-friendly", "Light feel", "Easy to carry", "Review-backed choice"]
+    },
+    sports: {
+      brands: ["FlexCore", "IronLift", "MoveLab", "HydroRun", "PulseFit", "ActiveArc", "TrainMate", "StrideLab"],
+      nouns: ["Yoga Mat", "Adjustable Dumbbell", "Resistance Band Set", "Running Belt", "Skipping Rope", "Foam Roller", "Gym Gloves", "Training Bottle"],
+      features: ["home workout ready", "anti-slip grip", "compact storage", "sweat-resistant finish", "beginner-friendly setup", "stable support"],
+      basePrice: 299,
+      priceSpread: 7800,
+      specs: ["Material", "Weight", "Use", "Included"],
+      bullets: ["Home-gym friendly", "Easy to store", "Stable grip", "Daily fitness use"]
+    },
+    toys: {
+      brands: ["BrainBox", "PlayHive", "TinyTrail", "BuildJoy", "PuzzleArc", "KiddoCraft", "GameNest", "StoryBlocks"],
+      nouns: ["Jigsaw Puzzle", "Strategy Board Game", "Building Block Set", "STEM Activity Kit", "Art Craft Box", "Memory Card Game", "Remote Car", "Pretend Play Set"],
+      features: ["family play", "gift-ready box", "skill-building activity", "durable pieces", "clear instructions", "replayable setup"],
+      basePrice: 249,
+      priceSpread: 5200,
+      specs: ["Age", "Pieces", "Players", "Included"],
+      bullets: ["Gift-ready packaging", "Clear instructions", "Replay value", "Family-friendly activity"]
+    }
+  };
+
+  function pick(items, index) {
+    return items[index % items.length];
+  }
+
+  function pad(value) {
+    return String(value).padStart(3, "0");
+  }
+
+  function roundedPrice(value) {
+    return Math.max(99, Math.round(value / 10) * 10 - 1);
+  }
+
+  function generatedSpecs(blueprint, noun, feature, ordinal) {
+    const values = [
+      feature,
+      `${Math.max(1, (ordinal % 8) + 1)} year service support`,
+      `${pick(["Compact", "Regular", "Large", "Travel"], ordinal)} size`,
+      `${pick(["Standard", "Premium", "Plus", "Pro"], ordinal + 2)} bundle`
+    ];
+    return blueprint.specs.reduce((specs, key, index) => {
+      specs[key] = values[index] || noun;
+      return specs;
+    }, {});
+  }
+
+  function generatedProduct(category, generatedIndex, ordinal) {
+    const categoryIndex = categories.findIndex((item) => item.id === category.id);
+    const blueprint = generatedBlueprints[category.id] || generatedBlueprints.home;
+    const brand = pick(blueprint.brands, generatedIndex + categoryIndex);
+    const noun = pick(blueprint.nouns, generatedIndex * 3 + categoryIndex);
+    const feature = pick(blueprint.features, generatedIndex * 5 + categoryIndex);
+    const variant = pick(["Classic", "Plus", "Max", "Air", "Select", "Daily", "Prime", "Urban"], generatedIndex + ordinal);
+    const price = roundedPrice(blueprint.basePrice + ((generatedIndex * 977 + categoryIndex * 1873) % blueprint.priceSpread));
+    const mrp = roundedPrice(price * (1.18 + (generatedIndex % 6) * 0.045) + 200);
+    const rating = Number((4 + ((generatedIndex * 7 + categoryIndex) % 8) / 10).toFixed(1));
+    const reviewCount = 650 + ((generatedIndex * 791 + categoryIndex * 137) % 26000);
+
+    return {
+      sku: `cc-${category.id}-gen-${pad(generatedIndex)}`,
+      title: `${brand} ${variant} ${noun}, ${feature}`,
+      category: category.id,
+      brand,
+      price,
+      mrp: Math.max(mrp, price + 200),
+      rating,
+      reviewCount,
+      badge: pick(["Deal", "New Arrival", "Popular", "Value Pick", "Limited Deal", "Top Rated"], generatedIndex + categoryIndex),
+      color: pick(generatedPalette, generatedIndex + categoryIndex * 2),
+      gallery: [`${noun} front`, `${feature} detail`, "In-use view", "Package contents"],
+      specs: generatedSpecs(blueprint, noun, feature, ordinal),
+      description: [
+        `${brand} ${variant} ${noun} is a deterministic demo product for ${category.label.toLowerCase()} shoppers who compare price, reviews, and product details before acting.`,
+        `The listing highlights ${feature}, dependable everyday use, and enough detail to make generated catalog pages behave like curated marketplace inventory.`,
+        `It keeps the simulator realistic for cross-category browsing, pagination, related-product exploration, cart changes, and revisit telemetry.`
+      ],
+      bullets: blueprint.bullets.slice(0, 4),
+      related: []
+    };
+  }
+
+  function productsForCategory(categoryId) {
+    return products.filter((product) => product.category === categoryId);
+  }
+
+  function expandCatalog() {
+    const existingSkus = new Set(products.map((product) => product.sku));
+    categories.forEach((category) => {
+      const categoryProducts = productsForCategory(category.id);
+      let generatedIndex = 1;
+      while (categoryProducts.length < targetProductsPerCategory) {
+        const product = generatedProduct(category, generatedIndex, categoryProducts.length + 1);
+        generatedIndex += 1;
+        if (existingSkus.has(product.sku)) continue;
+        existingSkus.add(product.sku);
+        products.push(product);
+        categoryProducts.push(product);
+      }
+    });
+  }
+
+  function rotatedSkus(items, offset, limit, excludeSku) {
+    const skus = [];
+    if (!items.length) return skus;
+    for (let index = 0; index < items.length && skus.length < limit; index += 1) {
+      const item = items[(offset + index) % items.length];
+      if (item.sku !== excludeSku && !skus.includes(item.sku)) skus.push(item.sku);
+    }
+    return skus;
+  }
+
+  function normalizeRelatedSkus() {
+    const productsByCategory = new Map(categories.map((category) => [category.id, productsForCategory(category.id)]));
+    const validSkus = new Set(products.map((product) => product.sku));
+    products.forEach((product, index) => {
+      const sameCategory = productsByCategory.get(product.category) || [];
+      const crossCategorySkus = categories
+        .filter((category) => category.id !== product.category)
+        .map((category, categoryOffset) => {
+          const categoryProducts = productsByCategory.get(category.id) || [];
+          const relatedProduct = categoryProducts[(index + categoryOffset) % categoryProducts.length];
+          return relatedProduct ? relatedProduct.sku : "";
+        })
+        .filter(Boolean);
+      const current = Array.isArray(product.related) ? product.related.filter((sku) => validSkus.has(sku) && sku !== product.sku) : [];
+      product.related = [...new Set([
+        ...current,
+        ...rotatedSkus(sameCategory, index + 1, 3, product.sku),
+        ...crossCategorySkus
+      ])].slice(0, 4);
+    });
+  }
+
+  expandCatalog();
+  normalizeRelatedSkus();
+
   const reviews = [
     { name: "Ritika S.", rating: 5, title: "Detailed comparison finally made the decision easier", text: "I spent a few evenings comparing this with two other options and the product has held up well so far. Packaging was clean, setup was simple, and the quality feels close to what the listing promises. The small details in everyday use matter more than spec-sheet numbers, and this product gets most of those right." },
     { name: "Arun M.", rating: 4, title: "Good value, but read the details before buying", text: "The overall value is strong for the discounted price. I recommend checking the dimensions, warranty notes, and included accessories because that is where expectations can differ. After a week of use, I am satisfied, though there are a few finish-related things that could be improved." },

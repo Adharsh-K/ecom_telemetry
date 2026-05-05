@@ -1,6 +1,10 @@
 datasets/
 
 # Generated training/data artifacts. Rebuild locally or on the VPS.
+training/artifacts/
+training/autoresearch/runs/
+training/autoresearch/history.jsonl
+training/autoresearch/best.json
 training/*.parquet
 training/**/*.parquet
 *.csv

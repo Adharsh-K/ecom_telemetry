@@ -1,0 +1,22 @@
+name: telemetry-train-cu
+channels:
+  - conda-forge
+  - nvidia
+dependencies:
+  - python=3.12
+  - pandas
+  - pyarrow
+  - numpy
+  - scikit-learn
+  - onnx
+  - onnxmltools
+  - onnxruntime
+  - matplotlib
+  - seaborn
+  - packaging
+  - build
+  - scikit-build-core
+  - cmake
+  - ninja
+  - compilers
+  - cuda-toolkit

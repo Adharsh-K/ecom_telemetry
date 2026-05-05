@@ -21,7 +21,7 @@
     </header>
 
     <main class="checkout-layout">
-      <form class="checkout-form" id="checkout-form" data-section="checkout-form">
+      <form class="checkout-form" id="checkout-form" data-section="checkout-form" data-event="complete_checkout" data-action="place_order">
         <section class="form-section" data-section="contact">
           <h2>Contact details</h2>
           <label>Full name <input name="fullName" autocomplete="name" data-event="field_focus" data-action="full_name"></label>
@@ -94,5 +94,7 @@
     <script src="src/products.js"></script>
     <script src="src/cart.js"></script>
     <script src="src/app.js"></script>
+    <script src="src/state.js"></script>
+    <script src="src/edge-ai.js"></script>
   </body>
 </html>
