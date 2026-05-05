@@ -22,6 +22,7 @@ import math
 import os
 import platform
 import statistics
+import time
 from collections import Counter
 from datetime import datetime, timezone
 from itertools import combinations
@@ -37,6 +38,7 @@ DEFAULT_OUTPUT_DIR = REPO_ROOT / "training/quick_commerce_instacart"
 DEFAULT_WORKERS = 16
 DEFAULT_MEMORY_LIMIT_GB = 25.0
 DEFAULT_PARQUET_ROW_GROUP_SIZE = 250_000
+DEFAULT_PROGRESS_EVERY = 50_000
 
 SOURCE_DATASET = "instacart_quick_commerce"
 ABANDON_POLICY_VERSION = "instacart_synth_v1"
@@ -320,6 +322,19 @@ def _json_default(value: Any) -> Any:
     raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
 
 
+def _log(message: str) -> None:
+    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    print(f"[{timestamp}] {message}", flush=True)
+
+
+def _elapsed(start: float) -> str:
+    return f"{time.monotonic() - start:.1f}s"
+
+
+def _row_text(count: int) -> str:
+    return f"{count:,}"
+
+
 def _write_json(path: Path, payload: Mapping[str, Any] | Sequence[Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2, sort_keys=True, default=_json_default) + "\n", encoding="utf-8")
@@ -370,6 +385,7 @@ def configure_runtime(workers: int, memory_limit_gb: float) -> Dict[str, Any]:
 
     if memory_limit_gb <= 0:
         runtime["memory_limit"]["error"] = "disabled"
+        _log(f"Runtime configured: workers={workers}, memory_limit=disabled")
         return runtime
 
     try:
@@ -396,10 +412,17 @@ def configure_runtime(workers: int, memory_limit_gb: float) -> Dict[str, Any]:
             "mechanism": "resource.RLIMIT_AS",
         }
     )
+    _log(
+        "Runtime configured: "
+        f"workers={workers}, memory_limit_gb={memory_limit_gb:.1f}, "
+        f"limit_bytes={effective_limit:,}"
+    )
     return runtime
 
 
 def _write_parquet(frame: pd.DataFrame, output: Path, row_group_size: int = DEFAULT_PARQUET_ROW_GROUP_SIZE) -> None:
+    started = time.monotonic()
+    _log(f"Writing {output.name}: {_row_text(len(frame))} rows")
     output.parent.mkdir(parents=True, exist_ok=True)
     frame.to_parquet(
         output,
@@ -408,6 +431,7 @@ def _write_parquet(frame: pd.DataFrame, output: Path, row_group_size: int = DEFA
         compression="zstd",
         row_group_size=int(row_group_size),
     )
+    _log(f"Wrote {output.name} in {_elapsed(started)}")
 
 
 def _stable_int(seed: int, *parts: object, modulus: Optional[int] = None) -> int:
@@ -554,8 +578,11 @@ def _read_csv(
 ) -> pd.DataFrame:
     if not path.exists():
         raise FileNotFoundError(f"Missing required Instacart file: {path}")
+    started = time.monotonic()
+    _log(f"Reading {source_name}: {path}")
     frame = pd.read_csv(path, usecols=list(required), dtype=dtype, low_memory=False)
     _require_columns(frame, required, source_name)
+    _log(f"Read {source_name}: {_row_text(len(frame))} rows in {_elapsed(started)}")
     return frame
 
 
@@ -587,6 +614,8 @@ def _prepare_output_paths(output_dir: Path, overwrite: bool) -> Dict[str, Path]:
 
 
 def load_sources(input_dir: Path, max_users: Optional[int]) -> Tuple[Dict[str, pd.DataFrame], Dict[str, int]]:
+    started = time.monotonic()
+    _log(f"Stage 1/7 load raw Instacart CSVs from {input_dir}")
     orders = _read_csv(
         input_dir / RAW_FILES["orders"],
         REQUIRED_COLUMNS["orders"],
@@ -648,19 +677,23 @@ def load_sources(input_dir: Path, max_users: Optional[int]) -> Tuple[Dict[str, p
     if max_users is not None:
         if max_users <= 0:
             raise ValueError("--max-users must be positive when provided")
+        _log(f"Applying smoke user limit: first {_row_text(max_users)} users")
         selected_users = sorted(orders["user_id"].unique().tolist())[:max_users]
         orders = orders[orders["user_id"].isin(selected_users)].copy()
+        _log(f"Orders after user limit: {_row_text(len(orders))} rows")
 
     prior_items = prior_items.copy()
     train_items = train_items.copy()
     prior_items["eval_set"] = "prior"
     train_items["eval_set"] = "train"
+    _log("Concatenating prior/train order item rows")
     order_items = pd.concat([prior_items, train_items], ignore_index=True, copy=False)
     del prior_items, train_items
     gc.collect()
     order_items = _clean_numeric_id_columns(order_items, ["order_id", "product_id", "add_to_cart_order", "reordered"])
     if max_users is not None:
         order_ids = orders["order_id"].to_numpy(copy=False)
+        _log("Filtering order item rows to selected smoke users")
         order_items = order_items[order_items["order_id"].isin(order_ids)].copy()
     order_items[["order_id", "product_id", "add_to_cart_order", "reordered"]] = order_items[
         ["order_id", "product_id", "add_to_cart_order", "reordered"]
@@ -688,6 +721,11 @@ def load_sources(input_dir: Path, max_users: Optional[int]) -> Tuple[Dict[str, p
             "selected_users": int(orders["user_id"].nunique()),
         }
     )
+    _log(
+        "Finished raw load/normalization: "
+        f"orders={_row_text(len(orders))}, order_items={_row_text(len(order_items))}, "
+        f"users={_row_text(int(orders['user_id'].nunique()))} in {_elapsed(started)}"
+    )
     return (
         {
             "orders": orders,
@@ -701,6 +739,8 @@ def load_sources(input_dir: Path, max_users: Optional[int]) -> Tuple[Dict[str, p
 
 
 def build_products_table(sources: Mapping[str, pd.DataFrame]) -> pd.DataFrame:
+    started = time.monotonic()
+    _log("Stage 2/7 build product metadata and global product priors")
     products = sources["products"].merge(sources["aisles"], on="aisle_id", how="left")
     products = products.merge(sources["departments"], on="department_id", how="left")
 
@@ -726,10 +766,14 @@ def build_products_table(sources: Mapping[str, pd.DataFrame]) -> pd.DataFrame:
         ["global_purchase_count", "global_reorder_count"]
     ].astype("int32")
     products["global_reorder_rate"] = products["global_reorder_rate"].astype("float32")
-    return products.reindex(columns=PRODUCT_COLUMNS).sort_values("product_id").reset_index(drop=True)
+    output = products.reindex(columns=PRODUCT_COLUMNS).sort_values("product_id").reset_index(drop=True)
+    _log(f"Finished products table: {_row_text(len(output))} products in {_elapsed(started)}")
+    return output
 
 
 def build_order_items_table(sources: Mapping[str, pd.DataFrame], products_table: pd.DataFrame) -> pd.DataFrame:
+    started = time.monotonic()
+    _log("Stage 3/7 enrich order item rows with order and product context")
     orders = sources["orders"]
     order_items = sources["order_items"]
     product_lookup = products_table[
@@ -781,11 +825,13 @@ def build_order_items_table(sources: Mapping[str, pd.DataFrame], products_table:
     ).fillna(0.0).astype("float32")
     enriched["item_value_proxy"] = enriched["item_value_proxy"].astype("float32")
 
-    return (
+    output = (
         enriched.reindex(columns=ORDER_ITEM_COLUMNS)
         .sort_values(["user_id", "order_number", "add_to_cart_order", "product_id"])
         .reset_index(drop=True)
     )
+    _log(f"Finished order item table: {_row_text(len(output))} rows in {_elapsed(started)}")
+    return output
 
 
 def _ordered_list(values: pd.Series) -> List[object]:
@@ -797,7 +843,10 @@ def _ordered_int_list(values: pd.Series) -> List[int]:
 
 
 def build_orders_table(order_items: pd.DataFrame) -> pd.DataFrame:
+    started = time.monotonic()
+    _log("Stage 4/7 aggregate item rows into order baskets")
     if order_items.empty:
+        _log("Order item table is empty; returning empty orders table")
         return pd.DataFrame(columns=ORDER_COLUMNS)
 
     sorted_items = order_items.sort_values(["user_id", "order_number", "add_to_cart_order", "product_id"])
@@ -832,7 +881,9 @@ def build_orders_table(order_items: pd.DataFrame) -> pd.DataFrame:
     orders["days_since_prior_order"] = orders["days_since_prior_order"].astype("float32")
     orders["reorder_share"] = orders["reorder_share"].astype("float32")
     orders["eval_set"] = orders["eval_set"].astype("category")
-    return orders.reindex(columns=ORDER_COLUMNS).sort_values(["user_id", "order_number"]).reset_index(drop=True)
+    output = orders.reindex(columns=ORDER_COLUMNS).sort_values(["user_id", "order_number"]).reset_index(drop=True)
+    _log(f"Finished order basket table: {_row_text(len(output))} orders in {_elapsed(started)}")
+    return output
 
 
 def _history_features(state: HistoryState, order: object, include_id_lists: bool) -> Dict[str, object]:
@@ -896,7 +947,13 @@ def _update_history(state: HistoryState, order: object) -> None:
     state.department_counts.update(department_ids)
 
 
-def build_basket_priors(products: pd.DataFrame, orders: pd.DataFrame) -> Tuple[pd.DataFrame, Dict[Tuple[str, str], float]]:
+def build_basket_priors(
+    products: pd.DataFrame,
+    orders: pd.DataFrame,
+    progress_every: int,
+) -> Tuple[pd.DataFrame, Dict[Tuple[str, str], float]]:
+    started = time.monotonic()
+    _log("Stage 5/7 build basket priors and aisle/department co-occurrence")
     rows: List[Dict[str, object]] = []
 
     for product in products.itertuples(index=False):
@@ -921,13 +978,19 @@ def build_basket_priors(products: pd.DataFrame, orders: pd.DataFrame) -> Tuple[p
     aisle_pair_counts: Counter[Tuple[str, str]] = Counter()
     department_pair_counts: Counter[Tuple[str, str]] = Counter()
 
-    for order in orders.itertuples(index=False):
+    for order_index, order in enumerate(orders.itertuples(index=False), start=1):
         aisle_set = sorted(set(_listify(order.aisle_ids)))
         department_set = sorted(set(_listify(order.department_ids)))
         aisle_order_counts.update(aisle_set)
         department_order_counts.update(department_set)
         aisle_pair_counts.update(combinations(aisle_set, 2))
         department_pair_counts.update(combinations(department_set, 2))
+        if progress_every > 0 and order_index % progress_every == 0:
+            _log(
+                "Basket prior scan progress: "
+                f"{_row_text(order_index)} / {_row_text(len(orders))} orders, "
+                f"aisle_pairs={_row_text(len(aisle_pair_counts))}"
+            )
 
     total_orders = max(len(orders), 1)
     for aisle_id, count in aisle_order_counts.items():
@@ -1002,6 +1065,11 @@ def build_basket_priors(products: pd.DataFrame, orders: pd.DataFrame) -> Tuple[p
         )
 
     priors = pd.DataFrame(rows).reindex(columns=BASKET_PRIOR_COLUMNS)
+    _log(
+        "Finished basket priors: "
+        f"{_row_text(len(priors))} rows, aisle_pairs={_row_text(len(aisle_pair_lift))} "
+        f"in {_elapsed(started)}"
+    )
     return priors, aisle_pair_lift
 
 
@@ -1583,7 +1651,10 @@ def build_events_and_training(
     base_abandon_rate: float,
     max_sessions: Optional[int],
     include_user_history_lists: bool,
+    progress_every: int,
 ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
+    started = time.monotonic()
+    _log("Stage 6/7 generate synthetic events and event-time training rows")
     product_reorder_rate = {
         str(row.product_id): float(row.global_reorder_rate) for row in products.itertuples(index=False)
     }
@@ -1594,7 +1665,8 @@ def build_events_and_training(
     skipped_first_orders = 0
     abandoned_sessions = 0
 
-    for _, user_orders in orders.groupby("user_id", sort=False):
+    total_users = int(orders["user_id"].nunique()) if not orders.empty else 0
+    for user_index, (_, user_orders) in enumerate(orders.groupby("user_id", sort=False), start=1):
         state = HistoryState()
         user_orders = user_orders.sort_values("order_number")
         for order in user_orders.itertuples(index=False):
@@ -1668,8 +1740,22 @@ def build_events_and_training(
                 )
             )
             generated_sessions += 1
+            if progress_every > 0 and generated_sessions % progress_every == 0:
+                _log(
+                    "Synthetic generation progress: "
+                    f"sessions={_row_text(generated_sessions)}, users={_row_text(user_index)} / {_row_text(total_users)}, "
+                    f"events={_row_text(len(event_rows))}, training_rows={_row_text(len(training_rows))}, "
+                    f"abandoned={_row_text(abandoned_sessions)}"
+                )
             _update_history(state, order)
+        if progress_every > 0 and generated_sessions == 0 and user_index % progress_every == 0:
+            _log(f"History scan progress: users={_row_text(user_index)} / {_row_text(total_users)}")
 
+    _log(
+        "Materializing generated rows into dataframes: "
+        f"user_history={_row_text(len(user_history_rows))}, events={_row_text(len(event_rows))}, "
+        f"training_rows={_row_text(len(training_rows))}"
+    )
     user_history = pd.DataFrame(user_history_rows).reindex(columns=USER_HISTORY_COLUMNS)
     events = pd.DataFrame(event_rows).reindex(columns=EVENT_COLUMNS)
     training = pd.DataFrame(training_rows).reindex(columns=TRAINING_COLUMNS)
@@ -1688,6 +1774,12 @@ def build_events_and_training(
         "abandoned_session_rate": float(abandoned_sessions / generated_sessions) if generated_sessions else 0.0,
         "skipped_first_orders": int(skipped_first_orders),
     }
+    _log(
+        "Finished synthetic generation: "
+        f"sessions={_row_text(generated_sessions)}, events={_row_text(len(events))}, "
+        f"training_rows={_row_text(len(training))}, abandoned_rate={summary['abandoned_session_rate']:.4f} "
+        f"in {_elapsed(started)}"
+    )
     return user_history, events, training, summary
 
 
@@ -1730,6 +1822,7 @@ def build_tables(
     memory_limit_gb: float,
     parquet_row_group_size: int,
     include_user_history_lists: bool,
+    progress_every: int,
     overwrite: bool,
 ) -> None:
     if not 0.0 <= base_abandon_rate <= 1.0:
@@ -1738,7 +1831,15 @@ def build_tables(
         raise ValueError("--max-sessions must be positive when provided")
     if parquet_row_group_size <= 0:
         raise ValueError("--parquet-row-group-size must be positive")
+    if progress_every < 0:
+        raise ValueError("--progress-every must be non-negative")
 
+    overall_started = time.monotonic()
+    _log(
+        "Starting Instacart quick-commerce dataset prep: "
+        f"input_dir={input_dir}, output_dir={output_dir}, workers={workers}, "
+        f"memory_limit_gb={memory_limit_gb}, progress_every={progress_every}"
+    )
     runtime = configure_runtime(workers, memory_limit_gb)
     paths = _prepare_output_paths(output_dir, overwrite)
     sources, source_counts = load_sources(input_dir, max_users)
@@ -1747,7 +1848,7 @@ def build_tables(
     del sources
     gc.collect()
     orders = build_orders_table(order_items)
-    basket_priors, aisle_pair_lift = build_basket_priors(products, orders)
+    basket_priors, aisle_pair_lift = build_basket_priors(products, orders, progress_every)
     user_history, events, training, session_summary = build_events_and_training(
         orders,
         products,
@@ -1756,8 +1857,10 @@ def build_tables(
         base_abandon_rate=base_abandon_rate,
         max_sessions=max_sessions,
         include_user_history_lists=include_user_history_lists,
+        progress_every=progress_every,
     )
 
+    _log("Stage 7/7 write prepared parquet outputs and metadata")
     _write_parquet(products, paths["products"], parquet_row_group_size)
     _write_parquet(orders, paths["orders"], parquet_row_group_size)
     _write_parquet(order_items, paths["order_items"], parquet_row_group_size)
@@ -1793,6 +1896,7 @@ def build_tables(
             "max_users": max_users,
             "max_sessions": max_sessions,
             "include_user_history_lists": bool(include_user_history_lists),
+            "progress_every": int(progress_every),
         },
         "schemas": {
             "product_columns": PRODUCT_COLUMNS,
@@ -1823,6 +1927,7 @@ def build_tables(
     print(f"training_rows: {len(training)}")
     print(f"abandoned_session_rate: {session_summary['abandoned_session_rate']:.4f}")
     print(f"output_dir: {output_dir}")
+    _log(f"All stages complete in {_elapsed(overall_started)}")
 
 
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
@@ -1861,6 +1966,12 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         action="store_true",
         help="Store top product/aisle/department ID lists in user-history rows. Disabled by default to save memory.",
     )
+    parser.add_argument(
+        "--progress-every",
+        type=int,
+        default=DEFAULT_PROGRESS_EVERY,
+        help="Print long-loop progress every N generated sessions/orders. Use 0 to disable loop progress.",
+    )
     parser.add_argument("--overwrite", action="store_true", help="Replace existing prepared outputs.")
     return parser.parse_args(argv)
 
@@ -1878,6 +1989,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         memory_limit_gb=args.memory_limit_gb,
         parquet_row_group_size=args.parquet_row_group_size,
         include_user_history_lists=args.include_user_history_lists,
+        progress_every=args.progress_every,
         overwrite=args.overwrite,
     )
 
