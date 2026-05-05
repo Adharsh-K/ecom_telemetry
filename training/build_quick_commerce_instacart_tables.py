@@ -39,6 +39,7 @@ DEFAULT_WORKERS = 16
 DEFAULT_MEMORY_LIMIT_GB = 25.0
 DEFAULT_PARQUET_ROW_GROUP_SIZE = 250_000
 DEFAULT_PROGRESS_EVERY = 50_000
+DEFAULT_STREAM_CHUNK_SESSIONS = 10_000
 
 SOURCE_DATASET = "instacart_quick_commerce"
 ABANDON_POLICY_VERSION = "instacart_synth_v1"
@@ -432,6 +433,109 @@ def _write_parquet(frame: pd.DataFrame, output: Path, row_group_size: int = DEFA
         row_group_size=int(row_group_size),
     )
     _log(f"Wrote {output.name} in {_elapsed(started)}")
+
+
+class ParquetStreamWriter:
+    """Append dataframe chunks into one parquet file."""
+
+    def __init__(self, output: Path, columns: Sequence[str], row_group_size: int) -> None:
+        self.output = output
+        self.columns = list(columns)
+        self.row_group_size = int(row_group_size)
+        self.rows_written = 0
+        self._writer = None
+        self._schema = None
+
+    def write_frame(self, frame: pd.DataFrame) -> None:
+        if frame.empty:
+            return
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        frame = frame.reindex(columns=self.columns)
+        table = pa.Table.from_pandas(frame, preserve_index=False)
+        if self._writer is None:
+            self.output.parent.mkdir(parents=True, exist_ok=True)
+            self._schema = table.schema
+            self._writer = pq.ParquetWriter(str(self.output), self._schema, compression="zstd")
+        elif not table.schema.equals(self._schema):
+            table = table.cast(self._schema, safe=False)
+        self._writer.write_table(table, row_group_size=self.row_group_size)
+        self.rows_written += int(len(frame))
+
+    def close(self) -> None:
+        if self._writer is not None:
+            self._writer.close()
+            self._writer = None
+            return
+        _write_parquet(pd.DataFrame(columns=self.columns), self.output, self.row_group_size)
+
+
+def _events_frame(rows: Sequence[Mapping[str, object]]) -> pd.DataFrame:
+    frame = pd.DataFrame(rows).reindex(columns=EVENT_COLUMNS)
+    if not frame.empty:
+        frame["event_ts"] = pd.to_datetime(frame["event_ts"], utc=True)
+    return frame
+
+
+def _training_frame(rows: Sequence[Mapping[str, object]]) -> pd.DataFrame:
+    frame = pd.DataFrame(rows).reindex(columns=TRAINING_COLUMNS)
+    if not frame.empty:
+        frame["scoring_ts"] = pd.to_datetime(frame["scoring_ts"], utc=True)
+        for column in LABEL_COLUMNS:
+            frame[column] = pd.array(frame[column], dtype="Int8")
+    return frame
+
+
+def _user_history_frame(rows: Sequence[Mapping[str, object]]) -> pd.DataFrame:
+    return pd.DataFrame(rows).reindex(columns=USER_HISTORY_COLUMNS)
+
+
+def _new_training_stats() -> Dict[str, Any]:
+    return {
+        "training_rows": 0,
+        "label_positive_sums": {column: 0 for column in LABEL_COLUMNS},
+        "label_non_null_counts": {column: 0 for column in LABEL_COLUMNS},
+        "segment_row_counts": {
+            "all": 0,
+            "cart_empty_rows": 0,
+            "cart_nonempty_rows": 0,
+            "early_session_rows": 0,
+            "checkout_rows": 0,
+            "high_reorder_share_rows": 0,
+            "low_reorder_share_rows": 0,
+        },
+    }
+
+
+def _update_training_stats(stats: Dict[str, Any], training: pd.DataFrame) -> None:
+    if training.empty:
+        return
+    stats["training_rows"] += int(len(training))
+    segments = stats["segment_row_counts"]
+    segments["all"] += int(len(training))
+    segments["cart_empty_rows"] += int((training["cart_item_count"] == 0).sum())
+    segments["cart_nonempty_rows"] += int((training["cart_item_count"] > 0).sum())
+    segments["early_session_rows"] += int((training["event_index"] <= 3).sum())
+    segments["checkout_rows"] += int((training["event_type"] == "begin_checkout").sum())
+    segments["high_reorder_share_rows"] += int((training["cart_reorder_share"] >= 0.5).sum())
+    segments["low_reorder_share_rows"] += int((training["cart_reorder_share"] < 0.25).sum())
+    for column in LABEL_COLUMNS:
+        series = training[column].dropna()
+        stats["label_non_null_counts"][column] += int(len(series))
+        stats["label_positive_sums"][column] += int(series.sum()) if len(series) else 0
+
+
+def _finalize_training_stats(stats: Mapping[str, Any]) -> Dict[str, Any]:
+    label_rates = {}
+    for column in LABEL_COLUMNS:
+        count = int(stats["label_non_null_counts"][column])
+        label_rates[column] = (float(stats["label_positive_sums"][column] / count) if count else None)
+    return {
+        "training_rows": int(stats["training_rows"]),
+        "label_positive_rates": label_rates,
+        "segment_row_counts": dict(stats["segment_row_counts"]),
+    }
 
 
 def _stable_int(seed: int, *parts: object, modulus: Optional[int] = None) -> int:
@@ -1459,8 +1563,9 @@ def _basket_similarity(current_products: Iterable[str], history_products: Iterab
     if not current or not history_list:
         return 0.0
     top_history = set(history_list[:50])
-    union = current | top_history
-    return float(len(current & top_history) / len(union)) if union else 0.0
+    intersection_size = sum(1 for product_id in current if product_id in top_history)
+    union_size = len(current) + len(top_history) - intersection_size
+    return float(intersection_size / union_size) if union_size else 0.0
 
 
 def _build_training_rows_for_session(
@@ -1647,140 +1752,185 @@ def build_events_and_training(
     products: pd.DataFrame,
     aisle_pair_lift: Mapping[Tuple[str, str], float],
     *,
+    paths: Mapping[str, Path],
     seed: int,
     base_abandon_rate: float,
     max_sessions: Optional[int],
     include_user_history_lists: bool,
     progress_every: int,
-) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
+    parquet_row_group_size: int,
+    stream_chunk_sessions: int,
+) -> Dict[str, Any]:
     started = time.monotonic()
-    _log("Stage 6/7 generate synthetic events and event-time training rows")
+    _log(
+        "Stage 6/7 generate synthetic events and event-time training rows "
+        f"(stream_chunk_sessions={_row_text(stream_chunk_sessions)})"
+    )
     product_reorder_rate = {
         str(row.product_id): float(row.global_reorder_rate) for row in products.itertuples(index=False)
     }
+    user_history_writer = ParquetStreamWriter(paths["user_history"], USER_HISTORY_COLUMNS, parquet_row_group_size)
+    events_writer = ParquetStreamWriter(paths["events"], EVENT_COLUMNS, parquet_row_group_size)
+    training_writer = ParquetStreamWriter(paths["training"], TRAINING_COLUMNS, parquet_row_group_size)
     user_history_rows: List[Dict[str, object]] = []
     event_rows: List[Dict[str, object]] = []
     training_rows: List[Dict[str, object]] = []
+    training_stats = _new_training_stats()
     generated_sessions = 0
     skipped_first_orders = 0
     abandoned_sessions = 0
+    user_history_written = 0
+    event_rows_written = 0
+    training_rows_written = 0
+
+    def flush_buffers(reason: str) -> None:
+        nonlocal user_history_written, event_rows_written, training_rows_written
+        if not user_history_rows and not event_rows and not training_rows:
+            return
+        flush_started = time.monotonic()
+        if user_history_rows:
+            frame = _user_history_frame(user_history_rows)
+            user_history_writer.write_frame(frame)
+            user_history_written += int(len(frame))
+            user_history_rows.clear()
+        if event_rows:
+            frame = _events_frame(event_rows)
+            events_writer.write_frame(frame)
+            event_rows_written += int(len(frame))
+            event_rows.clear()
+        if training_rows:
+            frame = _training_frame(training_rows)
+            _update_training_stats(training_stats, frame)
+            training_writer.write_frame(frame)
+            training_rows_written += int(len(frame))
+            training_rows.clear()
+        gc.collect()
+        _log(
+            "Flushed synthetic buffers "
+            f"({reason}) in {_elapsed(flush_started)}: "
+            f"user_history_written={_row_text(user_history_written)}, "
+            f"events_written={_row_text(event_rows_written)}, "
+            f"training_rows_written={_row_text(training_rows_written)}"
+        )
 
     total_users = int(orders["user_id"].nunique()) if not orders.empty else 0
-    for user_index, (_, user_orders) in enumerate(orders.groupby("user_id", sort=False), start=1):
-        state = HistoryState()
-        user_orders = user_orders.sort_values("order_number")
-        for order in user_orders.itertuples(index=False):
-            product_ids = _listify(order.product_ids)
-            aisle_ids = _listify(order.aisle_ids)
-            department_ids = _listify(order.department_ids)
-            reordered_flags = _numeric_listify(order.reordered_flags)
-            basket_size = len(product_ids)
-            if state.order_count <= 0:
-                skipped_first_orders += 1
-                _update_history(state, order)
-                continue
-            if basket_size <= 0:
-                _update_history(state, order)
-                continue
+    try:
+        for user_index, (_, user_orders) in enumerate(orders.groupby("user_id", sort=False), start=1):
+            state = HistoryState()
+            user_orders = user_orders.sort_values("order_number")
+            for order in user_orders.itertuples(index=False):
+                product_ids = _listify(order.product_ids)
+                aisle_ids = _listify(order.aisle_ids)
+                department_ids = _listify(order.department_ids)
+                basket_size = len(product_ids)
+                if state.order_count <= 0:
+                    skipped_first_orders += 1
+                    _update_history(state, order)
+                    continue
+                if basket_size <= 0:
+                    _update_history(state, order)
+                    continue
 
-            history_features = _history_features(state, order, include_user_history_lists)
-            user_history_rows.append(history_features)
+                history_features = _history_features(state, order, include_user_history_lists)
+                user_history_rows.append(history_features)
 
-            if max_sessions is not None and generated_sessions >= max_sessions:
-                _update_history(state, order)
-                continue
+                if max_sessions is not None and generated_sessions >= max_sessions:
+                    _update_history(state, order)
+                    if len(user_history_rows) >= stream_chunk_sessions:
+                        flush_buffers("history-only chunk")
+                    continue
 
-            items = [
-                {
-                    "product_id": product_ids[index],
-                    "aisle_id": aisle_ids[index] if index < len(aisle_ids) else "",
-                    "department_id": department_ids[index] if index < len(department_ids) else "",
-                    "add_to_cart_order": index + 1,
-                }
-                for index in range(basket_size)
-            ]
-            target_reorder_count = sum(1 for product_id in product_ids if state.product_counts[product_id] > 0)
-            target_reorder_share = float(target_reorder_count / basket_size) if basket_size else 0.0
-            target_new_item_share = float((basket_size - target_reorder_count) / basket_size) if basket_size else 0.0
-            target_similarity = _basket_similarity(
-                product_ids,
-                [str(product_id) for product_id, _ in state.product_counts.most_common(50)],
-            )
-            abandon_probability = _abandon_probability(
-                base_rate=base_abandon_rate,
-                basket_size=basket_size,
-                target_reorder_share=target_reorder_share,
-                target_new_item_share=target_new_item_share,
-                target_similarity=target_similarity,
-                days_since_prior_order=_safe_float(order.days_since_prior_order),
-            )
-            session_id = f"ic_session_{_stable_int(seed, order.user_id, order.order_id, 'session', modulus=10**16):016d}"
-            session_key = f"{order.user_id}|{order.order_id}|{order.order_number}"
-            full_events = _build_full_session_events(seed=seed, order=order, items=items, session_id=session_id)
-            is_abandoned = _stable_float(seed, session_key, "abandon") < abandon_probability
-            if is_abandoned:
-                session_events = _truncate_for_abandonment(
-                    full_events, seed=seed, order=order, session_key=session_key
+                items = [
+                    {
+                        "product_id": product_ids[index],
+                        "aisle_id": aisle_ids[index] if index < len(aisle_ids) else "",
+                        "department_id": department_ids[index] if index < len(department_ids) else "",
+                        "add_to_cart_order": index + 1,
+                    }
+                    for index in range(basket_size)
+                ]
+                target_reorder_count = sum(1 for product_id in product_ids if state.product_counts[product_id] > 0)
+                target_reorder_share = float(target_reorder_count / basket_size) if basket_size else 0.0
+                target_new_item_share = (
+                    float((basket_size - target_reorder_count) / basket_size) if basket_size else 0.0
                 )
-                abandoned_sessions += 1
-            else:
-                session_events = full_events
-
-            event_rows.extend(session_events)
-            training_rows.extend(
-                _build_training_rows_for_session(
-                    session_events,
-                    order=order,
-                    history_features=history_features,
-                    history_state=state,
-                    product_reorder_rate=product_reorder_rate,
-                    aisle_pair_lift=aisle_pair_lift,
-                    final_target_basket_size=basket_size,
-                    completes_checkout=not is_abandoned,
+                target_similarity = _basket_similarity(
+                    product_ids,
+                    [str(product_id) for product_id, _ in state.product_counts.most_common(50)],
                 )
-            )
-            generated_sessions += 1
-            if progress_every > 0 and generated_sessions % progress_every == 0:
-                _log(
-                    "Synthetic generation progress: "
-                    f"sessions={_row_text(generated_sessions)}, users={_row_text(user_index)} / {_row_text(total_users)}, "
-                    f"events={_row_text(len(event_rows))}, training_rows={_row_text(len(training_rows))}, "
-                    f"abandoned={_row_text(abandoned_sessions)}"
+                abandon_probability = _abandon_probability(
+                    base_rate=base_abandon_rate,
+                    basket_size=basket_size,
+                    target_reorder_share=target_reorder_share,
+                    target_new_item_share=target_new_item_share,
+                    target_similarity=target_similarity,
+                    days_since_prior_order=_safe_float(order.days_since_prior_order),
                 )
-            _update_history(state, order)
-        if progress_every > 0 and generated_sessions == 0 and user_index % progress_every == 0:
-            _log(f"History scan progress: users={_row_text(user_index)} / {_row_text(total_users)}")
+                session_id = (
+                    f"ic_session_{_stable_int(seed, order.user_id, order.order_id, 'session', modulus=10**16):016d}"
+                )
+                session_key = f"{order.user_id}|{order.order_id}|{order.order_number}"
+                full_events = _build_full_session_events(seed=seed, order=order, items=items, session_id=session_id)
+                is_abandoned = _stable_float(seed, session_key, "abandon") < abandon_probability
+                if is_abandoned:
+                    session_events = _truncate_for_abandonment(
+                        full_events, seed=seed, order=order, session_key=session_key
+                    )
+                    abandoned_sessions += 1
+                else:
+                    session_events = full_events
 
-    _log(
-        "Materializing generated rows into dataframes: "
-        f"user_history={_row_text(len(user_history_rows))}, events={_row_text(len(event_rows))}, "
-        f"training_rows={_row_text(len(training_rows))}"
-    )
-    user_history = pd.DataFrame(user_history_rows).reindex(columns=USER_HISTORY_COLUMNS)
-    events = pd.DataFrame(event_rows).reindex(columns=EVENT_COLUMNS)
-    training = pd.DataFrame(training_rows).reindex(columns=TRAINING_COLUMNS)
-    if not events.empty:
-        events["event_ts"] = pd.to_datetime(events["event_ts"], utc=True)
-        events = events.sort_values(["event_ts", "session_id", "event_index"]).reset_index(drop=True)
-    if not training.empty:
-        training["scoring_ts"] = pd.to_datetime(training["scoring_ts"], utc=True)
-        for column in LABEL_COLUMNS:
-            training[column] = pd.array(training[column], dtype="Int8")
-        training = training.sort_values(["scoring_ts", "session_id", "event_index"]).reset_index(drop=True)
+                event_rows.extend(session_events)
+                training_rows.extend(
+                    _build_training_rows_for_session(
+                        session_events,
+                        order=order,
+                        history_features=history_features,
+                        history_state=state,
+                        product_reorder_rate=product_reorder_rate,
+                        aisle_pair_lift=aisle_pair_lift,
+                        final_target_basket_size=basket_size,
+                        completes_checkout=not is_abandoned,
+                    )
+                )
+                generated_sessions += 1
+                if progress_every > 0 and generated_sessions % progress_every == 0:
+                    _log(
+                        "Synthetic generation progress: "
+                        f"sessions={_row_text(generated_sessions)}, users={_row_text(user_index)} / {_row_text(total_users)}, "
+                        f"events_written={_row_text(event_rows_written + len(event_rows))}, "
+                        f"training_rows_written={_row_text(training_rows_written + len(training_rows))}, "
+                        f"buffer_events={_row_text(len(event_rows))}, "
+                        f"buffer_training_rows={_row_text(len(training_rows))}, "
+                        f"abandoned={_row_text(abandoned_sessions)}"
+                    )
+                if stream_chunk_sessions > 0 and generated_sessions % stream_chunk_sessions == 0:
+                    flush_buffers("stream chunk")
+                _update_history(state, order)
+            if progress_every > 0 and generated_sessions == 0 and user_index % progress_every == 0:
+                _log(f"History scan progress: users={_row_text(user_index)} / {_row_text(total_users)}")
+        flush_buffers("final")
+    finally:
+        user_history_writer.close()
+        events_writer.close()
+        training_writer.close()
 
     summary = {
         "generated_sessions": int(generated_sessions),
         "abandoned_sessions": int(abandoned_sessions),
         "abandoned_session_rate": float(abandoned_sessions / generated_sessions) if generated_sessions else 0.0,
         "skipped_first_orders": int(skipped_first_orders),
+        "user_history_rows": int(user_history_writer.rows_written),
+        "events": int(events_writer.rows_written),
+        **_finalize_training_stats(training_stats),
     }
     _log(
         "Finished synthetic generation: "
-        f"sessions={_row_text(generated_sessions)}, events={_row_text(len(events))}, "
-        f"training_rows={_row_text(len(training))}, abandoned_rate={summary['abandoned_session_rate']:.4f} "
+        f"sessions={_row_text(generated_sessions)}, events={_row_text(events_writer.rows_written)}, "
+        f"training_rows={_row_text(training_writer.rows_written)}, abandoned_rate={summary['abandoned_session_rate']:.4f} "
         f"in {_elapsed(started)}"
     )
-    return user_history, events, training, summary
+    return summary
 
 
 def _summarize_training(training: pd.DataFrame) -> Dict[str, Any]:
@@ -1823,6 +1973,7 @@ def build_tables(
     parquet_row_group_size: int,
     include_user_history_lists: bool,
     progress_every: int,
+    stream_chunk_sessions: int,
     overwrite: bool,
 ) -> None:
     if not 0.0 <= base_abandon_rate <= 1.0:
@@ -1833,12 +1984,15 @@ def build_tables(
         raise ValueError("--parquet-row-group-size must be positive")
     if progress_every < 0:
         raise ValueError("--progress-every must be non-negative")
+    if stream_chunk_sessions <= 0:
+        raise ValueError("--stream-chunk-sessions must be positive")
 
     overall_started = time.monotonic()
     _log(
         "Starting Instacart quick-commerce dataset prep: "
         f"input_dir={input_dir}, output_dir={output_dir}, workers={workers}, "
-        f"memory_limit_gb={memory_limit_gb}, progress_every={progress_every}"
+        f"memory_limit_gb={memory_limit_gb}, progress_every={progress_every}, "
+        f"stream_chunk_sessions={stream_chunk_sessions}"
     )
     runtime = configure_runtime(workers, memory_limit_gb)
     paths = _prepare_output_paths(output_dir, overwrite)
@@ -1849,25 +2003,25 @@ def build_tables(
     gc.collect()
     orders = build_orders_table(order_items)
     basket_priors, aisle_pair_lift = build_basket_priors(products, orders, progress_every)
-    user_history, events, training, session_summary = build_events_and_training(
+    session_summary = build_events_and_training(
         orders,
         products,
         aisle_pair_lift,
+        paths=paths,
         seed=seed,
         base_abandon_rate=base_abandon_rate,
         max_sessions=max_sessions,
         include_user_history_lists=include_user_history_lists,
         progress_every=progress_every,
+        parquet_row_group_size=parquet_row_group_size,
+        stream_chunk_sessions=stream_chunk_sessions,
     )
 
-    _log("Stage 7/7 write prepared parquet outputs and metadata")
+    _log("Stage 7/7 write static parquet outputs and metadata")
     _write_parquet(products, paths["products"], parquet_row_group_size)
     _write_parquet(orders, paths["orders"], parquet_row_group_size)
     _write_parquet(order_items, paths["order_items"], parquet_row_group_size)
-    _write_parquet(user_history, paths["user_history"], parquet_row_group_size)
     _write_parquet(basket_priors, paths["basket_priors"], parquet_row_group_size)
-    _write_parquet(events, paths["events"], parquet_row_group_size)
-    _write_parquet(training, paths["training"], parquet_row_group_size)
 
     metadata = {
         "created_at": datetime.now(timezone.utc).isoformat(),
@@ -1881,11 +2035,8 @@ def build_tables(
             "products": int(len(products)),
             "orders": int(len(orders)),
             "order_items": int(len(order_items)),
-            "user_history_rows": int(len(user_history)),
             "basket_priors": int(len(basket_priors)),
-            "events": int(len(events)),
             **session_summary,
-            **_summarize_training(training),
         },
         "simulation": {
             "seed": int(seed),
@@ -1897,6 +2048,7 @@ def build_tables(
             "max_sessions": max_sessions,
             "include_user_history_lists": bool(include_user_history_lists),
             "progress_every": int(progress_every),
+            "stream_chunk_sessions": int(stream_chunk_sessions),
         },
         "schemas": {
             "product_columns": PRODUCT_COLUMNS,
@@ -1921,10 +2073,10 @@ def build_tables(
     print(f"products: {len(products)}")
     print(f"orders: {len(orders)}")
     print(f"order_items: {len(order_items)}")
-    print(f"user_history_rows: {len(user_history)}")
+    print(f"user_history_rows: {session_summary['user_history_rows']}")
     print(f"basket_priors: {len(basket_priors)}")
-    print(f"events: {len(events)}")
-    print(f"training_rows: {len(training)}")
+    print(f"events: {session_summary['events']}")
+    print(f"training_rows: {session_summary['training_rows']}")
     print(f"abandoned_session_rate: {session_summary['abandoned_session_rate']:.4f}")
     print(f"output_dir: {output_dir}")
     _log(f"All stages complete in {_elapsed(overall_started)}")
@@ -1972,6 +2124,12 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         default=DEFAULT_PROGRESS_EVERY,
         help="Print long-loop progress every N generated sessions/orders. Use 0 to disable loop progress.",
     )
+    parser.add_argument(
+        "--stream-chunk-sessions",
+        type=int,
+        default=DEFAULT_STREAM_CHUNK_SESSIONS,
+        help="Flush synthetic events/training rows to parquet every N generated sessions.",
+    )
     parser.add_argument("--overwrite", action="store_true", help="Replace existing prepared outputs.")
     return parser.parse_args(argv)
 
@@ -1990,6 +2148,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         parquet_row_group_size=args.parquet_row_group_size,
         include_user_history_lists=args.include_user_history_lists,
         progress_every=args.progress_every,
+        stream_chunk_sessions=args.stream_chunk_sessions,
         overwrite=args.overwrite,
     )
 
