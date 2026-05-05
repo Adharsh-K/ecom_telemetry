@@ -49,6 +49,14 @@ Use validation metrics for the ratchet. Use test metrics only as a final guard b
 - Same code path with lower trial counts and smaller Mamba batches.
 - Use this profile for smoke checks and local iteration.
 
+`vpscpu25`:
+
+- LightGBM CPU is required with `--device cpu --allow-cpu-fallback`.
+- Default input is `training/quick_commerce_instacart/quick_commerce_instacart_training_table.parquet`.
+- Memory cap defaults to 25 GiB via the CPU `resource.RLIMIT_AS` path.
+- Staged search runs 50 LightGBM trials, then continues up to 200 if validation PR-AUC improves by at least `0.001`.
+- Mamba teacher trials are disabled by default; pass an explicit Mamba command only when a CPU teacher run is intentional.
+
 ## Useful Commands
 
 Build deployable LightGBM bundles:
@@ -73,6 +81,61 @@ Run staged GPU autoresearch:
 
 ```bash
 python3 training/quick_commerce_autoresearch_runner.py staged --profile vps4090 --name-prefix qc-gpu
+```
+
+Run one Instacart CPU VPS smoke build:
+
+```bash
+python3 training/train_quick_commerce_lightgbm.py \
+  --input training/quick_commerce_instacart/quick_commerce_instacart_training_table.parquet \
+  --device cpu \
+  --allow-cpu-fallback \
+  --profile vpscpu25 \
+  --memory-limit-gb 25 \
+  --num-threads "$(nproc)" \
+  --max-rows 50000 \
+  --overwrite \
+  --output-dir training/artifacts/quick_commerce/instacart_cpu_smoke
+```
+
+Run one deployable Instacart CPU VPS build:
+
+```bash
+python3 training/train_quick_commerce_lightgbm.py \
+  --input training/quick_commerce_instacart/quick_commerce_instacart_training_table.parquet \
+  --device cpu \
+  --allow-cpu-fallback \
+  --profile vpscpu25 \
+  --memory-limit-gb 25 \
+  --num-threads "$(nproc)" \
+  --overwrite \
+  --output-dir web/quick-commerce/assets/models
+```
+
+Run staged Instacart CPU VPS autoresearch up to 200 LightGBM trials:
+
+```bash
+python3 training/quick_commerce_autoresearch_runner.py staged \
+  --profile vpscpu25 \
+  --name-prefix instacart-cpu-25gb
+```
+
+Run one smoke autoresearch trial with a row cap:
+
+```bash
+python3 training/quick_commerce_autoresearch_runner.py run \
+  --profile vpscpu25 \
+  --name cpu-smoke \
+  --command 'python3 training/train_quick_commerce_lightgbm.py --input training/quick_commerce_instacart/quick_commerce_instacart_training_table.parquet --device cpu --allow-cpu-fallback --profile {profile} --memory-limit-gb 25 --num-threads {num_threads} --max-rows 50000 --overwrite --seed {trial_seed} --learning-rate {learning_rate} --num-leaves {num_leaves} --max-depth {max_depth} --min-data-in-leaf {min_data_in_leaf} --feature-fraction {feature_fraction} --bagging-fraction {bagging_fraction} --lambda-l1 {lambda_l1} --lambda-l2 {lambda_l2} --min-gain-to-split {min_gain_to_split} --class-weight {class_weight} --output-dir {output_dir}'
+```
+
+Resume an interrupted Instacart CPU VPS staged run:
+
+```bash
+python3 training/quick_commerce_autoresearch_runner.py staged \
+  --profile vpscpu25 \
+  --name-prefix instacart-cpu-25gb \
+  --resume
 ```
 
 Run the offline Mamba teacher:

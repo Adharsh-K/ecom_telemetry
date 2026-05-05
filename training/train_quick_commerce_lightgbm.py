@@ -27,6 +27,7 @@ except ImportError:  # pragma: no cover - supports package-style execution.
 
 
 DEFAULT_INPUT = Path("training/quick_commerce_training_table.parquet")
+INSTACART_VPS_INPUT = Path("training/quick_commerce_instacart/quick_commerce_instacart_training_table.parquet")
 DEFAULT_OUTPUT_DIR = Path("web/quick-commerce/assets/models")
 DEFAULT_SEED = 20260504
 EVENT_FLAG_COLUMNS = ["is_search_event", "is_product_view_event", "is_cart_event"]
@@ -46,6 +47,7 @@ TARGETS: Dict[str, Dict[str, Any]] = {
 TIMESTAMP_COLUMNS = {"scoring_ts"}
 LEAKAGE_COLUMNS = set(ID_COLUMNS) | set(LABEL_COLUMNS) | TIMESTAMP_COLUMNS | {"event_type"}
 EDGE_SIZE_PREFERENCE_BYTES = 2 * 1024 * 1024
+HARDWARE_PROFILES = ("local4060", "vps4090", "vpscpu25")
 
 
 @dataclass(frozen=True)
@@ -182,7 +184,29 @@ def profile_defaults(profile: str) -> Dict[str, Any]:
             "lambda_l2": 1.0,
             "min_gain_to_split": 0.0,
         }
+    if profile == "vpscpu25":
+        return {
+            "memory_limit_gb": 25.0,
+            "num_boost_round": 1600,
+            "early_stopping_rounds": 100,
+            "learning_rate": 0.035,
+            "num_leaves": 31,
+            "max_depth": 6,
+            "min_data_in_leaf": 120,
+            "feature_fraction": 0.82,
+            "bagging_fraction": 0.82,
+            "lambda_l1": 0.0,
+            "lambda_l2": 1.5,
+            "min_gain_to_split": 0.0,
+            "num_threads": max(1, (os.cpu_count() or 2) - 1),
+        }
     raise ValueError(f"Unknown profile: {profile}")
+
+
+def profile_default_input(profile: str) -> Path:
+    if profile == "vpscpu25":
+        return INSTACART_VPS_INPUT
+    return DEFAULT_INPUT
 
 
 def apply_process_memory_limit(memory_limit_gb: float, actual_device: str) -> Dict[str, Any]:
@@ -512,8 +536,11 @@ def lightgbm_params(args: argparse.Namespace, actual_device: str, target: str) -
         "feature_pre_filter": False,
         "device_type": actual_device,
     }
-    if args.num_threads > 0:
+    default_num_threads = int(defaults.get("num_threads", 0))
+    if args.num_threads is not None and args.num_threads > 0:
         params["num_threads"] = args.num_threads
+    elif args.num_threads is None and default_num_threads > 0:
+        params["num_threads"] = default_num_threads
     rounds = int(args.num_boost_round if args.num_boost_round is not None else defaults["num_boost_round"])
     return params, rounds
 
@@ -769,11 +796,16 @@ def target_metrics_payload(
 
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", type=Path, default=DEFAULT_INPUT, help="Input quick-commerce training parquet.")
+    parser.add_argument(
+        "--input",
+        type=Path,
+        default=None,
+        help="Input quick-commerce training parquet; omitted value defaults by profile.",
+    )
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR, help="Output bundle base directory.")
     parser.add_argument("--targets", nargs="+", choices=sorted(TARGETS), default=sorted(TARGETS), help="Targets to train.")
     parser.add_argument("--device", choices=["cuda", "cpu"], default="cuda", help="Requested LightGBM training device.")
-    parser.add_argument("--profile", choices=["local4060", "vps4090"], default="vps4090", help="Hardware budget profile.")
+    parser.add_argument("--profile", choices=HARDWARE_PROFILES, default="vps4090", help="Hardware budget profile.")
     parser.add_argument(
         "--allow-cpu-fallback",
         action="store_true",
@@ -781,7 +813,12 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     )
     parser.add_argument("--overwrite", action="store_true", help="Replace existing generated artifacts.")
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED, help="LightGBM random seed.")
-    parser.add_argument("--num-threads", type=int, default=0, help="LightGBM thread count; 0 lets LightGBM decide.")
+    parser.add_argument(
+        "--num-threads",
+        type=int,
+        default=None,
+        help="LightGBM thread count; omit for profile default, 0 lets LightGBM decide.",
+    )
     parser.add_argument("--max-rows", type=int, default=0, help="Limit loaded rows for smoke training; 0 means all rows.")
     parser.add_argument("--memory-limit-gb", type=float, default=None, help="Best-effort process RAM cap in GiB.")
     parser.add_argument("--num-boost-round", type=int, default=None, help="Override boosting round limit.")
@@ -802,10 +839,16 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 
 def validate_args(args: argparse.Namespace) -> None:
     defaults = profile_defaults(args.profile)
+    if args.input is None:
+        args.input = profile_default_input(args.profile)
+    if args.profile == "vpscpu25" and args.device != "cpu":
+        raise RuntimeError("The vpscpu25 profile is CPU-only; pass `--device cpu --allow-cpu-fallback`.")
     if args.device == "cpu" and not args.allow_cpu_fallback:
         raise RuntimeError("CPU training requires `--allow-cpu-fallback` so device changes are explicit.")
     if args.max_rows < 0:
         raise RuntimeError("--max-rows must be non-negative.")
+    if args.num_threads is not None and args.num_threads < 0:
+        raise RuntimeError("--num-threads must be non-negative.")
     if args.memory_limit_gb is None:
         args.memory_limit_gb = defaults["memory_limit_gb"]
     if args.memory_limit_gb < 0:

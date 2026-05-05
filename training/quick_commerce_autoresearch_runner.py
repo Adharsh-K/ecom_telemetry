@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import random
 import shlex
 import subprocess
@@ -19,8 +20,23 @@ DEFAULT_RUNS_DIR = Path("training/quick_commerce_autoresearch/runs")
 DEFAULT_HISTORY = Path("training/quick_commerce_autoresearch/history.jsonl")
 DEFAULT_BEST = Path("training/quick_commerce_autoresearch/best.json")
 DEFAULT_BASE_SEED = 20260504
+HARDWARE_PROFILES = ("local4060", "vps4090", "vpscpu25")
+INSTACART_VPS_TRAINING_TABLE = Path(
+    "training/quick_commerce_instacart/quick_commerce_instacart_training_table.parquet"
+)
 DEFAULT_LIGHTGBM_COMMAND = (
     "python3 training/train_quick_commerce_lightgbm.py --device cuda --profile {profile} --overwrite "
+    "--seed {trial_seed} --learning-rate {learning_rate} --num-leaves {num_leaves} "
+    "--max-depth {max_depth} --min-data-in-leaf {min_data_in_leaf} "
+    "--feature-fraction {feature_fraction} --bagging-fraction {bagging_fraction} "
+    "--lambda-l1 {lambda_l1} --lambda-l2 {lambda_l2} "
+    "--min-gain-to-split {min_gain_to_split} --class-weight {class_weight} "
+    "--output-dir {output_dir}"
+)
+DEFAULT_VPSCPU25_LIGHTGBM_COMMAND = (
+    "python3 training/train_quick_commerce_lightgbm.py --input "
+    f"{INSTACART_VPS_TRAINING_TABLE} --device cpu --allow-cpu-fallback "
+    "--profile {profile} --overwrite --memory-limit-gb 25 --num-threads {num_threads} "
     "--seed {trial_seed} --learning-rate {learning_rate} --num-leaves {num_leaves} "
     "--max-depth {max_depth} --min-data-in-leaf {min_data_in_leaf} "
     "--feature-fraction {feature_fraction} --bagging-fraction {bagging_fraction} "
@@ -76,23 +92,46 @@ def _sample_regularization(rng: random.Random, high: float) -> float:
     return round(10 ** rng.uniform(math.log10(1e-4), math.log10(high)), 6)
 
 
+def _default_cpu_threads() -> int:
+    return max(1, (os.cpu_count() or 2) - 1)
+
+
 def _sample_lightgbm_hyperparameters(trial_index: int, base_seed: int, profile: str) -> dict[str, Any]:
     rng = random.Random((int(base_seed) * 1_000_003) + int(trial_index))
-    depth_choices = [3, 4, 5] if profile == "local4060" else [3, 4, 5, 6, 7]
+    if profile == "local4060":
+        depth_choices = [3, 4, 5]
+        min_leaf_choices = [20, 40, 60, 80, 120, 180, 260, 360]
+        fraction_bounds = (0.65, 0.98)
+        learning_rate_bounds = (0.015, 0.12)
+    elif profile == "vpscpu25":
+        depth_choices = [4, 5, 6]
+        min_leaf_choices = [80, 120, 180, 260, 360, 520, 760]
+        fraction_bounds = (0.70, 0.92)
+        learning_rate_bounds = (0.012, 0.08)
+    else:
+        depth_choices = [3, 4, 5, 6, 7]
+        min_leaf_choices = [20, 40, 60, 80, 120, 180, 260, 360]
+        fraction_bounds = (0.65, 0.98)
+        learning_rate_bounds = (0.015, 0.12)
     max_depth = rng.choice(depth_choices)
     leaf_cap = min(2**max_depth - 1, 127)
     leaf_choices = [value for value in [7, 11, 15, 23, 31, 47, 63, 95, 127] if value <= leaf_cap]
+    learning_rate = round(
+        10 ** rng.uniform(math.log10(learning_rate_bounds[0]), math.log10(learning_rate_bounds[1])),
+        5,
+    )
     return {
-        "learning_rate": round(10 ** rng.uniform(math.log10(0.015), math.log10(0.12)), 5),
+        "learning_rate": learning_rate,
         "num_leaves": rng.choice(leaf_choices),
         "max_depth": max_depth,
-        "min_data_in_leaf": rng.choice([20, 40, 60, 80, 120, 180, 260, 360]),
-        "feature_fraction": round(rng.uniform(0.65, 0.98), 3),
-        "bagging_fraction": round(rng.uniform(0.65, 0.98), 3),
+        "min_data_in_leaf": rng.choice(min_leaf_choices),
+        "feature_fraction": round(rng.uniform(fraction_bounds[0], fraction_bounds[1]), 3),
+        "bagging_fraction": round(rng.uniform(fraction_bounds[0], fraction_bounds[1]), 3),
         "lambda_l1": _sample_regularization(rng, 5.0),
         "lambda_l2": _sample_regularization(rng, 12.0),
         "min_gain_to_split": round(rng.choice([0.0, 0.0, 0.001, 0.005, 0.01, 0.025, 0.05]), 5),
         "class_weight": rng.choice(["none", "balanced"]),
+        "num_threads": _default_cpu_threads(),
     }
 
 
@@ -128,8 +167,10 @@ def _sample_hyperparameters(family: str, trial_index: int, base_seed: int, profi
     raise ValueError(f"Unknown family: {family}")
 
 
-def _default_command(family: str) -> str:
+def _default_command(family: str, profile: str) -> str:
     if family == "lightgbm":
+        if profile == "vpscpu25":
+            return DEFAULT_VPSCPU25_LIGHTGBM_COMMAND
         return DEFAULT_LIGHTGBM_COMMAND
     if family == "mamba":
         return DEFAULT_MAMBA_COMMAND
@@ -257,6 +298,8 @@ def _profile_stage_defaults(profile: str) -> dict[str, Any]:
         return {"first_stage": 100, "target_stage": 300, "stage_min_delta": 0.002, "mamba_trials": 12}
     if profile == "local4060":
         return {"first_stage": 10, "target_stage": 30, "stage_min_delta": 0.001, "mamba_trials": 2}
+    if profile == "vpscpu25":
+        return {"first_stage": 50, "target_stage": 200, "stage_min_delta": 0.001, "mamba_trials": 0}
     raise ValueError(f"Unknown profile: {profile}")
 
 
@@ -277,7 +320,7 @@ def run_trial(args: argparse.Namespace) -> int:
     trial_index = int(getattr(args, "trial_index", 0))
     trial_seed = int(getattr(args, "base_seed", DEFAULT_BASE_SEED)) + trial_index
     hyperparameters = _sample_hyperparameters(family, trial_index, int(args.base_seed), args.profile)
-    command_template = args.command or _default_command(family)
+    command_template = args.command or _default_command(family, args.profile)
     command = _format_command(command_template, output_dir, trial_index, trial_id, trial_seed, args.profile, hyperparameters)
     started_at = time.monotonic()
     print("Running quick-commerce trial:")
@@ -451,7 +494,7 @@ def _add_common_run_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--runs-dir", type=Path, default=DEFAULT_RUNS_DIR, help="Directory for trial outputs.")
     parser.add_argument("--history-path", type=Path, default=DEFAULT_HISTORY, help="JSONL trial history.")
     parser.add_argument("--best-path", type=Path, default=DEFAULT_BEST, help="Best-trial JSON path.")
-    parser.add_argument("--profile", choices=["local4060", "vps4090"], default="vps4090")
+    parser.add_argument("--profile", choices=HARDWARE_PROFILES, default="vps4090")
     parser.add_argument("--base-seed", type=int, default=DEFAULT_BASE_SEED)
     parser.add_argument(
         "--command",
